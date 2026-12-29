@@ -8,7 +8,7 @@ export const fmt = n => String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, '
 export const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
 // room: tiệm đang xem bên trong ({ unit, crew }), không lưu lại
-export const S = { s: null, crowd: [], fx: [], room: null, listeners: [] };
+export const S = { s: null, crowd: [], fx: [], room: null, cam: null, listeners: [] };
 export const on = fn => S.listeners.push(fn);
 const emit = (type, data) => S.listeners.forEach(f => f(type, data));
 
@@ -34,7 +34,7 @@ export function resetCrowd() { S.crowd = D.FLOORS.map(() => ({ cats: [], crew: [
 
 export function save() {
   if (!S.s) return;
-  S.s.saved = Date.now();
+  S.s.saved = Date.now(); S.s.inRoom = S.room ? S.room.unit : null; if (S.cam && !S.room) S.s.view = [S.cam.x, S.cam.y, S.cam.z];
   try { localStorage.setItem(KEY, JSON.stringify(S.s)); } catch { /* bộ nhớ đầy hoặc bị chặn */ }
 }
 export function load() {
@@ -82,6 +82,7 @@ export const stars = () => clamp(1 + S.s.mood / 25, 1, 5);
 // ---------- hành động của người chơi ----------
 const fail = msg => ({ ok: false, msg });
 const ok = (msg) => { save(); return { ok: true, msg }; };
+const poor = n => fail(`Thiếu ${fmt(n - S.s.money)} xu`);
 const pay = n => { if (S.s.money < n) return false; S.s.money -= n; return true; };
 
 export function buildFloor(i, theme) {
@@ -89,7 +90,7 @@ export function buildFloor(i, theme) {
   if (!f || f.state !== 'none' || !D.THEMES[theme]) return fail('Tầng này không xây được');
   if (i > 0 && s.floors[i - 1].state !== 'open') return fail(`Cần xây xong tầng ${i} trước`);
   if (s.lv < d.lv) return fail(`Cần đạt cấp ${d.lv}`);
-  if (!pay(d.cost)) return fail('Chưa đủ xu');
+  if (!pay(d.cost)) return poor(d.cost);
   const quick = s.staff.some(p => p.role === 'tech' && working(p)) ? .8 : 1;
   Object.assign(f, { state: 'build', theme, left: d.time * quick, total: d.time * quick });
   addXp(30); return ok();
@@ -97,7 +98,7 @@ export function buildFloor(i, theme) {
 export const rushCost = i => Math.max(1, Math.ceil(S.s.floors[i].left / 12));
 export function rush(i) {
   const s = S.s, f = s.floors[i]; if (f.state !== 'build') return fail('Tầng đã xong');
-  const c = rushCost(i); if (s.gems < c) return fail('Chưa đủ kim cương');
+  const c = rushCost(i); if (s.gems < c) return fail(`Thiếu ${c - s.gems} kim cương`);
   s.gems -= c; f.left = 0; advanceBuild(0); return ok();
 }
 function advanceBuild(dt) {
@@ -112,24 +113,27 @@ export function openShop(fl, unit, id) {
   if (f.state !== 'open' || f.units[unit] || !d) return fail('Ô này không mở được');
   if (f.units.some(u => u && u.id === id)) return fail('Tầng này đã có tiệm đó');
   if (s.lv < d.lv) return fail(`Cần đạt cấp ${d.lv}`);
-  if (!pay(d.cost)) return fail('Chưa đủ xu');
+  if (!pay(d.cost)) return poor(d.cost);
   f.units[unit] = newShop(id); s.stats.shops++; addXp(25); return ok();
 }
 export function upgrade(fl, unit, id) {
   const u = S.s.floors[fl].units[unit]; if (!u || !(id in u.up)) return fail('Không nâng được');
   if (u.up[id] >= D.UP_MAX) return fail('Đã tối đa');
-  if (!pay(upCost(u, id))) return fail('Chưa đủ xu');
+  if (!pay(upCost(u, id))) return poor(upCost(u, id));
   u.up[id]++; S.s.stats.upgrades++; addXp(12); return ok();
 }
 /** Tuyển người tiếp theo cho riêng một tiệm (tối đa 3 người). */
 export function hireCrew(fl, unit) {
   const u = S.s.floors[fl].units[unit]; if (!u) return fail('Chưa có tiệm'); if (u.crew >= 3) return fail('Tiệm đã đủ người');
-  if (!pay(crewCost(u))) return fail('Chưa đủ xu'); u.crew++; if (S.room?.unit === unit && fl === S.s.floor) makeCrew(); addXp(15); return ok();
+  if (!pay(crewCost(u))) return poor(crewCost(u)); u.crew++; if (S.room?.unit === unit && fl === S.s.floor) makeCrew(); addXp(15); return ok();
 }
 export function collect(fl, unit) {
   const u = S.s.floors[fl].units[unit]; if (!u || u.cash <= 0) return 0;
   const n = u.cash; u.cash = 0; S.s.money += n; return n;
 }
+/** Thu tiền mọi tiệm trên một tầng. */
+export const cashOn = fl => S.s.floors[fl].units.reduce((n, u) => n + (u ? u.cash : 0), 0);
+export const collectAll = fl => S.s.floors[fl].units.reduce((n, u, i) => n + collect(fl, i), 0);
 export function refreshCands() {
   const s = S.s, faces = [...D.FACES].sort(() => Math.random() - .5).slice(0, 3);
   s.cands = faces.map(f => {
@@ -142,7 +146,7 @@ export function refreshCands() {
 export function hire(i) {
   const s = S.s, c = s.cands[i]; if (!c) return fail('Ứng viên đã đi mất');
   if (s.staff.length >= staffMax()) return fail('Hết chỗ, xây thêm tầng để tuyển tiếp');
-  if (!pay(c.cost)) return fail('Chưa đủ xu');
+  if (!pay(c.cost)) return poor(c.cost);
   const { cost, quote, ...p } = c;
   s.staff.push({ ...p, id: s.nextId++, energy: 100, floor: s.floors[s.floor].state === 'open' ? s.floor : 0, shifts: [true, true, false] });
   s.cands.splice(i, 1); s.stats.hired++; addXp(15); return ok();
@@ -153,7 +157,7 @@ export function fire(id) { S.s.staff = S.s.staff.filter(p => p.id !== id); save(
 export function advert() {
   const s = S.s; if (s.ad > 0) return fail('Quảng cáo đang chạy');
   if (s.adCd > 0) return fail(`Chờ ${Math.ceil(s.adCd)} giây nữa`);
-  if (!pay(600)) return fail('Chưa đủ xu');
+  if (!pay(600)) return poor(600);
   s.ad = 45; s.adCd = 90; return ok();
 }
 export function solve(how) {
@@ -161,8 +165,8 @@ export function solve(how) {
   const d = D.EVENTS.find(x => x.id === e.id);
   if (how === 'tech') {
     const t = s.staff.find(p => p.role === 'tech' && working(p)); if (!t) return fail('Không có mèo kỹ thuật đang trực');
-    if (!pay(800)) return fail('Chưa đủ xu'); t.energy = Math.max(0, t.energy - 20);
-  } else if (!pay(d.cost)) return fail('Chưa đủ xu');
+    if (!pay(800)) return poor(800); t.energy = Math.max(0, t.energy - 20);
+  } else if (!pay(d.cost)) return poor(d.cost);
   s.event = null; s.eventIn = rnd(130, 220); s.mood = clamp(s.mood + 4, 0, 100); addXp(15); return ok();
 }
 // nhiệm vụ
@@ -342,12 +346,13 @@ function tickCrew(fl, dt) {
 }
 
 let acc = 0;
-/** Tiến thời gian dt giây. */
-export function tick(dt) {
+/** Tiến thời gian dt giây. hold: đang tạm dừng hoặc đang mở bảng, chỉ việc xây tầng và danh sách ứng viên chạy tiếp. */
+export function tick(dt, hold) {
   const s = S.s; if (!s) return;
   advanceBuild(dt);
   for (const e of S.fx) e.t += dt; S.fx = S.fx.filter(e => e.t < 1.3);
-  if (s.waiting) return;
+  if (hold && !s.waiting) { s.candLeft -= dt; if (s.candLeft <= 0) refreshCands(); }
+  if (s.waiting || hold) return;
   const before = shiftNow();
   s.hour += dt / D.HOUR;
   s.ad = Math.max(0, s.ad - dt); s.adCd = Math.max(0, s.adCd - dt);

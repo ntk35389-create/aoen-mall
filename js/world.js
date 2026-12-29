@@ -14,7 +14,13 @@ export function loadImages(progress) { let n = 0; return Promise.all(CORE.map(k 
 const roomArt = id => ['r_', 'c_', 'd_'].map(p => p + id);
 export const preRoom = id => Promise.all(roomArt(id).map(k => img[k] || load(k)));
 
-let cv, cx, mini, mx, W = 1, H = 1, dpr = 1, onTap = () => {}, time = 0;
+let cv, cx, mini, mx, W = 1, H = 1, dpr = 1, onTap = () => {}, time = 0, press = null, hint = null, held = 0; // held: số ngón đang đặt trên sảnh
+/** Tuỳ chọn hiển thị: calm giảm chuyển động, text phóng chữ trong cảnh. */
+export const opt = { calm: false, text: 1 };
+/** Chỉ tay vào một chỗ trong cảnh khi hướng dẫn: ['shop'|'cash'|'empty', ô] hoặc null. */
+export const point = h => { hint = h; };
+const bob = (sp, a, ph = 0) => opt.calm ? 0 : Math.sin(time * sp + ph) * a;
+const fs = (size, min = 11.5) => Math.max(size, min / cam.z) * opt.text; // chữ trong cảnh không bao giờ nhỏ hơn 11 điểm trên màn hình
 export const cam = { x: 300, y: 600, z: .7, vx: 0, vy: 0, to: null };
 // cảnh đang xem: trong tiệm hoặc ngoài sảnh
 const dim = () => S.room ? D.ROOM : D.WORLD;
@@ -24,7 +30,7 @@ const maxZ = () => baseZ() * 3;
 const TOP = 150, BOT = 104; // chỗ cho thanh trên và menu dưới, tính theo px màn hình
 
 export function init(canvas, minimap, tap) {
-  setImages(img); cv = canvas; cx = cv.getContext('2d'); mini = minimap; mx = mini.getContext('2d'); onTap = tap;
+  setImages(img); cv = canvas; cx = cv.getContext('2d'); mini = minimap; mx = mini.getContext('2d'); onTap = tap; S.cam = cam;
   mini.width = 224; mini.height = 175; resize(); new ResizeObserver(resize).observe(cv); bind(); home();
 }
 function resize() {
@@ -33,12 +39,22 @@ function resize() {
   cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); limit();
 }
 export function home() { cam.z = baseZ(); [cam.x, cam.y] = S.room ? [450, 640] : [D.MALL.cx, D.MALL.yb - 5]; cam.vx = cam.vy = 0; cam.to = null; limit(); }
-function limit() {
-  const d = dim(); cam.z = clamp(cam.z, minZ(), maxZ()); const hw = W / 2 / cam.z;
-  cam.x = hw * 2 >= d.w ? d.w / 2 : clamp(cam.x, hw, d.w - hw);
-  const lo = (H / 2 - (S.room ? 92 : TOP * .62)) / cam.z, hi = d.h - (H / 2 - BOT) / cam.z;
-  cam.y = lo > hi ? (lo + hi) / 2 : clamp(cam.y, lo, hi);
+/** Giới hạn của khung nhìn: [trái, phải, trên, dưới]. */
+function bounds() {
+  const d = dim(), hw = W / 2 / cam.z, lo = (H / 2 - (S.room ? 92 : TOP * .62)) / cam.z, hi = d.h - (H / 2 - BOT) / cam.z;
+  return [...(hw * 2 >= d.w ? [d.w / 2, d.w / 2] : [hw, d.w - hw]), ...(lo > hi ? [(lo + hi) / 2, (lo + hi) / 2] : [lo, hi])];
 }
+/** Kéo quá mép thì đi chậm lại như cao su; thả tay thì bật về. */
+function pull(dx, dy) {
+  const [l, r, t, b] = bounds(), soft = (v, d, lo, hi) => v + d * ((v + d < lo && d < 0) || (v + d > hi && d > 0) ? .32 : 1);
+  cam.x = soft(cam.x, dx, l, r); cam.y = soft(cam.y, dy, t, b);
+}
+function settle() { const [l, r, t, b] = bounds(), x = clamp(cam.x, l, r), y = clamp(cam.y, t, b); if (Math.abs(x - cam.x) + Math.abs(y - cam.y) > 1) { cam.vx = cam.vy = 0; cam.to = { x, y, z: cam.z }; } }
+function limit() {
+  cam.z = clamp(cam.z, minZ(), maxZ()); const [l, r, t, b] = bounds(); cam.x = clamp(cam.x, l, r); cam.y = clamp(cam.y, t, b);
+}
+/** Dùng sau khi đặt khung nhìn từ bản lưu. */
+export const nudge = () => { cam.vx = cam.vy = 0; cam.to = null; limit(); };
 const toWorld = (sx, sy) => [cam.x + (sx - W / 2) / cam.z, cam.y + (sy - H / 2) / cam.z];
 export const toScreen = (x, y) => [(x - cam.x) * cam.z + W / 2, (y - cam.y) * cam.z + H / 2];
 function zoomAt(sx, sy, z) { const [x, y] = toWorld(sx, sy); cam.z = clamp(z, minZ(), maxZ()); cam.x = x - (sx - W / 2) / cam.z; cam.y = y - (sy - H / 2) / cam.z; limit(); }
@@ -52,19 +68,19 @@ function bind() {
   const mid = () => { const [a, b] = [...pt.values()]; return { x: (a[0] + b[0]) / 2, y: (a[1] + b[1]) / 2, d: Math.hypot(a[0] - b[0], a[1] - b[1]) || 1 }; };
   cv.addEventListener('pointerdown', e => {
     try { cv.setPointerCapture(e.pointerId); } catch { /* con trỏ giả lập */ }
-    if (!pt.size) moved = 0; pt.set(e.pointerId, pos(e)); cam.vx = cam.vy = 0; cam.to = null; last = performance.now();
-    if (pt.size === 2) { pinch = mid(); moved = 99; }
+    if (!pt.size) { moved = 0; press = hit(...toWorld(...pos(e))); } pt.set(e.pointerId, pos(e)); held = pt.size; cam.vx = cam.vy = 0; cam.to = null; last = performance.now();
+    if (pt.size === 2) { pinch = mid(); moved = 99; press = null; }
   });
   cv.addEventListener('pointermove', e => {
     const o = pt.get(e.pointerId); if (!o) return; const p = pos(e); pt.set(e.pointerId, p);
     if (pt.size === 2 && pinch) { const m = mid(); cam.x -= (m.x - pinch.x) / cam.z; cam.y -= (m.y - pinch.y) / cam.z; zoomAt(m.x, m.y, cam.z * m.d / pinch.d); pinch = m; return; }
     const dx = p[0] - o[0], dy = p[1] - o[1], now = performance.now(), dt = Math.max(8, now - last); last = now;
-    moved += Math.hypot(dx, dy); if (moved < 7) return;
-    cam.x -= dx / cam.z; cam.y -= dy / cam.z; cam.vx = cam.vx * .6 - dx / dt * 400 / cam.z; cam.vy = cam.vy * .6 - dy / dt * 400 / cam.z; limit();
+    moved += Math.hypot(dx, dy); if (moved < 7) return; press = null;
+    pull(-dx / cam.z, -dy / cam.z); cam.vx = cam.vx * .6 - dx / dt * 400 / cam.z; cam.vy = cam.vy * .6 - dy / dt * 400 / cam.z;
   });
   const end = e => {
-    if (!pt.has(e.pointerId)) return; const p = pt.get(e.pointerId); pt.delete(e.pointerId); if (pt.size < 2) pinch = null;
-    if (performance.now() - last > 80) cam.vx = cam.vy = 0;
+    if (!pt.has(e.pointerId)) return; const p = pt.get(e.pointerId); pt.delete(e.pointerId); held = pt.size; if (pt.size < 2) pinch = null;
+    press = null; if (performance.now() - last > 80) cam.vx = cam.vy = 0; if (!pt.size) settle();
     if (!pt.size && moved < 7 && e.type === 'pointerup') {
       const used = tap(...toWorld(...p)), now = performance.now();
       if (!used && now - lastTap < 300) { cam.to = null; const z = cam.z < baseZ() * 1.3 ? baseZ() * 1.8 : baseZ(); const [x, y] = toWorld(...p); cam.to = { x, y, z }; }
@@ -79,20 +95,22 @@ function bind() {
 }
 
 const TOPY = q => q.y - D.MALL.h - 26; // chỗ treo bong bóng tiền
-function tap(x, y) {
-  const f = S.s.floors[S.s.floor]; if (f.state !== 'open') return false;
+function tap(x, y) { const h = hit(x, y); if (h) onTap(...h); return !!h; }
+/** Chỗ này chạm vào được gì: [loại, ô] hoặc null. */
+function hit(x, y) {
+  const f = S.s.floors[S.s.floor]; if (f.state !== 'open') return null;
   if (S.room) {
-    const u = f.units[S.room.unit], R = u && D.room(u.id); if (!u) return false;
-    if (Math.abs(x - R.till[0]) < 130 && Math.abs(y - R.till[1] + 185) < 62 && u.cash > 0) { onTap('cash', S.room.unit); return true; }
-    if (Math.abs(x - 450) < 130 && y > 1120) { onTap('out'); return true; }
-    if (S.room.crew.some(a => Math.abs(x - a.x) < 60 && y < a.y && y > a.y - 210)) { onTap('crew'); return true; }
-    return false;
+    const u = f.units[S.room.unit], R = u && D.room(u.id); if (!u) return null;
+    if (Math.abs(x - R.till[0]) < 130 && Math.abs(y - R.till[1] + 185) < 62 && u.cash > 0) return ['cash', S.room.unit];
+    if (Math.abs(x - 450) < 130 && y > 1120) return ['out'];
+    if (S.room.crew.some(a => Math.abs(x - a.x) < 60 && y < a.y && y > a.y - 210)) return ['crew'];
+    return null;
   }
-  for (const [i, q] of D.SLOTS.entries()) { const u = f.units[i]; if (u && u.cash > 0 && Math.abs(x - q.x) < 100 && Math.abs(y - TOPY(q)) < 46) { onTap('cash', i); return true; } }
+  for (const [i, q] of D.SLOTS.entries()) { const u = f.units[i]; if (u && u.cash > 0 && Math.abs(x - q.x) < 100 && Math.abs(y - TOPY(q)) < 46) return ['cash', i]; }
   const { cx: mx0, yb, flat, sx, n, h } = D.MALL, up = D.wallY(x) - y, lx = Math.abs(x - mx0) - flat;
-  if (Math.abs(x - mx0) < 115 && y < yb + 34 && y > yb - 330) { onTap('lift'); return true; }
-  if (lx > 0 && lx < sx * n && up > -30 && up < h) { const i = Math.floor(lx / sx) * 2 + (x > mx0 ? 1 : 0); onTap(f.units[i] ? 'shop' : 'empty', i); return true; }
-  return false;
+  if (Math.abs(x - mx0) < 115 && y < yb + 34 && y > yb - 330) return ['lift'];
+  if (lx > 0 && lx < sx * n && up > -30 && up < h) { const i = Math.floor(lx / sx) * 2 + (x > mx0 ? 1 : 0); return [f.units[i] ? 'shop' : 'empty', i]; }
+  return null;
 }
 
 // ---------- vẽ ----------
@@ -120,10 +138,10 @@ function person(key, o) {
 }
 function chair(x, y, dir, d) { const i = img.chair, s = .52 * d; shadow(x, y + 2, 140 * d, .2); cx.save(); cx.translate(x - dir * 10 * d, y); cx.scale(dir * s, s); cx.drawImage(i, -i.width * .52, -i.height); cx.restore(); }
 
-export function draw(dt) {
-  time += dt; const s = S.s; if (!s || !cx) return;
-  if (cam.to) { const k = 1 - Math.exp(-dt * 11); cam.x += (cam.to.x - cam.x) * k; cam.y += (cam.to.y - cam.y) * k; cam.z += (cam.to.z - cam.z) * k; limit(); if (Math.abs(cam.to.z - cam.z) < .002 && Math.hypot(cam.to.x - cam.x, cam.to.y - cam.y) < 2) cam.to = null; }
-  else if (Math.abs(cam.vx) + Math.abs(cam.vy) > 4) { cam.x += cam.vx * dt; cam.y += cam.vy * dt; const f = Math.exp(-dt * 4.5); cam.vx *= f; cam.vy *= f; limit(); }
+export function draw(dt, hold) {
+  if (!hold) time += dt; const s = S.s; if (!s || !cx) return;
+  if (cam.to) { const k = opt.calm ? 1 : 1 - Math.exp(-dt * 11); cam.x += (cam.to.x - cam.x) * k; cam.y += (cam.to.y - cam.y) * k; cam.z += (cam.to.z - cam.z) * k; if (Math.abs(cam.to.z - cam.z) < .002 && Math.hypot(cam.to.x - cam.x, cam.to.y - cam.y) < 2) { cam.to = null; limit(); } }
+  else if (!held && Math.abs(cam.vx) + Math.abs(cam.vy) > 4) { cam.x += cam.vx * dt; cam.y += cam.vy * dt; const f = Math.exp(-dt * 4.5); cam.vx *= f; cam.vy *= f; const [x, y] = [cam.x, cam.y]; limit(); if (x !== cam.x) cam.vx = 0; if (y !== cam.y) cam.vy = 0; }
   const f = s.floors[s.floor], view = S.room ? 'room' : f.state;
   cx.setTransform(dpr, 0, 0, dpr, 0, 0); cx.imageSmoothingQuality = 'high';
   const view2 = () => cx.setTransform(dpr * cam.z, 0, 0, dpr * cam.z, dpr * (W / 2 - cam.x * cam.z), dpr * (H / 2 - cam.y * cam.z));
@@ -132,7 +150,7 @@ export function draw(dt) {
   const [, y0] = toScreen(0, 0), [, y1] = toScreen(0, D.WORLD.h);
   cx.fillStyle = s.floor ? '#B9E2F0' : '#DECDC6'; cx.fillRect(0, 0, W, H); cx.fillStyle = '#A9DDF2'; cx.fillRect(0, 0, W, Math.max(0, (y0 + y1) / 2));
   view2(); cx.drawImage(floorArt(s.floor), 0, 0, D.WORLD.w, D.WORLD.h);
-  if (view === 'open') drawFloor(s, f); else drawRaw(s, f);
+  if (view === 'open') { drawFloor(s, f); arrow(); } else drawRaw(s, f);
   drawMini(f);
 }
 
@@ -156,9 +174,9 @@ function led() {
   const w = 640, h = 300, x = D.MALL.cx - w / 2, y = D.MALL.yb - D.MALL.h - 32 - h; if (!seen(D.MALL.cx, y + h, w, h)) return;
   cx.fillStyle = '#C9A58E'; for (const a of [90, w - 98]) cx.fillRect(x + a, y - 330, 8, 330);
   cx.fillStyle = 'rgba(100,60,70,.25)'; rr(x - 6, y + 4, w + 12, h + 16, 20); cx.fill(); cx.fillStyle = '#5B4450'; rr(x - 12, y - 12, w + 24, h + 24, 18); cx.fill();
-  const n = Math.floor(time / 7), p = clamp((time % 7) * 1.6, 0, 1); cx.save(); rr(x, y, w, h, 8); cx.clip();
+  const n = Math.floor(time / 7), p = opt.calm ? 1 : clamp((time % 7) * 1.6, 0, 1); cx.save(); rr(x, y, w, h, 8); cx.clip();
   const slide = (k, dx) => { const [im, tx, lines, col] = LED[k % 2], m = img[im]; cx.drawImage(m, 0, 0, m.width, m.height, x + dx, y, w, h); cx.textAlign = 'center'; cx.textBaseline = 'middle'; cx.lineJoin = 'round'; cx.lineWidth = 9; cx.strokeStyle = '#fff'; cx.fillStyle = col; cx.font = '800 46px "Baloo 2"'; lines.forEach((t, i) => { const Y = y + h / 2 + (i - 1) * 54; cx.strokeText(t, x + dx + w * tx, Y); cx.fillText(t, x + dx + w * tx, Y); }); };
-  const e = 1 - (1 - p) ** 3; if (p < 1 && n) slide(n - 1, -w * e); slide(n, n ? w * (1 - e) : 0); cx.restore();
+  const e = opt.calm ? 1 : 1 - (1 - p) ** 3; if (p < 1 && n) slide(n - 1, -w * e); slide(n, n ? w * (1 - e) : 0); cx.restore();
 }
 const who = {}; // mỗi nhân viên nhìn từ sảnh có một khoá riêng để nhớ tư thế
 /** Bên trong tiệm nhìn từ sảnh: chủ tiệm đứng sau quầy, thêm vài khách đang xem đồ. */
@@ -189,7 +207,7 @@ function drawFloor(s, f) {
   }
   for (const a of w.crew) {
     const p = M.staffBy(a.id); if (!p) continue; const g = D.GEAR[p.role];
-    list.push([a.y, () => { person(a, { k: p.cat, x: a.x, y: a.y, dir: a.dir, ph: a.ph, back: a.back && !a.act, mode: a.act ? g.act : 'walk', hat: g.hat, tool: g.tool }); pill(p.name, a.x, a.y - (g.hat ? 174 : 154) * M.depth(a.y), '#E07C96', '#C24F70', '#fff', 19 * clamp(.8 / cam.z, .55, 1.2)); }]);
+    list.push([a.y, () => { person(a, { k: p.cat, x: a.x, y: a.y, dir: a.dir, ph: a.ph, back: a.back && !a.act, mode: a.act ? g.act : 'walk', hat: g.hat, tool: g.tool }); pill(p.name, a.x, a.y - (g.hat ? 174 : 154) * M.depth(a.y), '#D0607F', '#B94467', '#fff', fs(17)); }]);
   }
   list.sort((a, b) => a[0] - b[0]).forEach(l => l[1]()); parapet(cx, s.floor);
   for (const p of FRONT(s.floor)) if (seen(p.x, p.y, p.w, p.w * 1.3)) sprite(p.k, p.x, p.y, p.w, p.flip);
@@ -199,22 +217,34 @@ function drawFloor(s, f) {
   }
   f.units.forEach((u, i) => {
     const q = D.SLOTS[i]; if (!u) return; const n = M.inside(s.floor, i);
-    if (n) pill(`${n} khách`, q.x + q.side * 92, q.y - 226, '#fff', '#FFF3E2', '#6B3F2E', 18);
-    if (u.cash > 0) cashBubble(u, q.x, TOPY(q) + Math.sin(time * 3 + i) * 5);
+    if (n && cam.z > .27) pill(`${n} khách`, q.x + q.side * 70, q.y - 214, '#fff', '#FFF3E2', '#6B3F2E', fs(18));
+    if (u.cash > 0) cashBubble(u, q.x, TOPY(q) + bob(3, 5, i), press?.[0] === 'cash' && press[1] === i);
+    if (press?.[1] === i && press[0] === 'shop') glow(q);
   });
-  const next = f.units.findIndex(u => !u); if (next >= 0 && s.money >= 3000) { const q = D.SLOTS[next]; pill('+ Mở tiệm', q.x, q.y - 40 + Math.sin(time * 3) * 4, '#FFE88A', '#FFB62B', '#6B3F2E', 27); }
+  if (press?.[0] === 'empty') glow(D.SLOTS[press[1]]);
+  const next = f.units.findIndex(u => !u); if (next >= 0 && s.money >= 3000) { const q = D.SLOTS[next]; pill('+ Mở tiệm', q.x, q.y - 40 + bob(3, 4), '#FFE88A', '#FFB62B', '#6B3F2E', fs(27, 12)); }
+  if (press?.[0] === 'lift') { cx.fillStyle = 'rgba(255,255,255,.38)'; rr(D.MALL.cx - 100, D.MALL.yb - 420, 200, 440, 60); cx.fill(); }
   floats();
 }
-function cashBubble(u, x, y) {
-  const full = u.cash >= M.tillMax(u); cx.font = '800 27px "Baloo 2"'; const t = M.fmt(u.cash), tw = cx.measureText(t).width + 74;
-  cx.fillStyle = full ? '#E8475A' : '#fff'; cx.strokeStyle = full ? '#fff' : '#E8B98C'; cx.lineWidth = 4; rr(x - tw / 2, y - 27, tw, 54, 27); cx.fill(); cx.stroke();
-  cx.beginPath(); cx.moveTo(x - 11, y + 27); cx.lineTo(x, y + 42); cx.lineTo(x + 11, y + 27); cx.fill();
-  coin(x - tw / 2 + 28, y, 19); cx.fillStyle = full ? '#fff' : '#6B3F2E'; cx.textAlign = 'left'; cx.textBaseline = 'middle'; cx.fillText(t, x - tw / 2 + 54, y + 3);
+/** Sáng lên khi ngón tay đang đặt vào một tiệm. */
+function glow(q) { cx.save(); cx.translate(q.x, q.y); cx.transform(q.side, .5, 0, 1, 0, 0); cx.fillStyle = 'rgba(255,255,255,.34)'; cx.strokeStyle = '#FFC94A'; cx.lineWidth = 9; rr(-D.MALL.sx / 2 + 4, -D.MALL.h + 4, D.MALL.sx - 8, D.MALL.h - 8, 14); cx.fill(); cx.stroke(); cx.restore(); }
+function cashBubble(u, x, y, hot) {
+  const full = u.cash >= M.tillMax(u), z = fs(26, 12) * (hot ? 1.18 : 1), k = z / 27; cx.font = `800 ${z}px "Baloo 2"`; const t = (full ? 'Đầy! ' : '') + M.fmt(u.cash), tw = cx.measureText(t).width + 74 * k, h = 54 * k;
+  cx.fillStyle = full ? '#C92F45' : '#fff'; cx.strokeStyle = full ? '#fff' : '#E8B98C'; cx.lineWidth = 4; rr(x - tw / 2, y - h / 2, tw, h, h / 2); cx.fill(); cx.stroke();
+  cx.beginPath(); cx.moveTo(x - 11, y + h / 2); cx.lineTo(x, y + h / 2 + 15); cx.lineTo(x + 11, y + h / 2); cx.fill();
+  coin(x - tw / 2 + 28 * k, y, 19 * k); cx.fillStyle = full ? '#fff' : '#6B3F2E'; cx.textAlign = 'left'; cx.textBaseline = 'middle'; cx.fillText(t, x - tw / 2 + 54 * k, y + 3);
+}
+/** Mũi tên hướng dẫn: chỉ xuống đúng chỗ, hoặc nằm ở mép màn hình chỉ về phía đó. */
+function arrow() {
+  if (!hint || S.room) return; const f = S.s.floors[S.s.floor], i = hint === 'cash' ? f.units.findIndex(u => u?.cash > 0) : hint === 'empty' ? f.units.indexOf(null) : f.units.findIndex(Boolean); if (i < 0) return;
+  const q = D.SLOTS[i], [X, Y] = toScreen(q.x, hint === 'cash' ? TOPY(q) - 30 : q.y - 250), x = clamp(X, 34, W - 34), y = clamp(Y, 190, H - 230), off = Math.hypot(X - x, Y - y) > 6, a = off ? Math.atan2(Y - y, X - x) : Math.PI / 2;
+  cx.setTransform(dpr, 0, 0, dpr, 0, 0); cx.save(); cx.translate(x, y); cx.rotate(a); cx.translate(bob(4, 5) - (off ? 0 : 22), 0); cx.fillStyle = '#FFC23A'; cx.strokeStyle = '#fff'; cx.lineWidth = 4; cx.lineJoin = 'round'; cx.beginPath();
+  [[22, 0], [0, -19], [0, -8], [-20, -8], [-20, 8], [0, 8], [0, 19]].forEach(([p, r], n) => n ? cx.lineTo(p, r) : cx.moveTo(p, r)); cx.closePath(); cx.stroke(); cx.fill(); cx.restore();
 }
 function floats() {
   for (const e of S.fx) {
-    const a = clamp(1.3 - e.t, 0, 1); cx.globalAlpha = a; cx.font = '800 32px "Baloo 2"'; cx.textAlign = 'center'; cx.lineWidth = 7; cx.lineJoin = 'round'; cx.strokeStyle = '#fff'; cx.fillStyle = e.kind === 'coin' ? '#E07A00' : '#D8344A';
-    const y = e.y - e.t * 60; cx.strokeText(e.text, e.x, y); cx.fillText(e.text, e.x, y); cx.globalAlpha = 1;
+    const a = clamp(1.3 - e.t, 0, 1); cx.globalAlpha = a; cx.font = `800 ${fs(30, 13)}px "Baloo 2"`; cx.textAlign = 'center'; cx.lineWidth = 7; cx.lineJoin = 'round'; cx.strokeStyle = '#fff'; cx.fillStyle = e.kind === 'coin' ? '#E07A00' : '#D8344A';
+    const y = e.y - (opt.calm ? 20 : e.t * 60); cx.strokeText(e.text, e.x, y); cx.fillText(e.text, e.x, y); cx.globalAlpha = 1;
   }
 }
 
@@ -248,10 +278,11 @@ function drawRoom(s, f, view2) {
   }]);
   list.sort((a, b) => a[0] - b[0]).forEach(l => l[1]());
   // bảng tên nhân viên, thanh phục vụ, bong bóng tiền
-  const half = W / 2 / cam.z; for (const a of S.room.crew) { const z = 17 * clamp(.62 / cam.z, .6, 1.15), m = a.title.length * z * .29 + z; pill(a.title, clamp(a.x, Math.max(0, cam.x - half) + m, Math.min(rw, cam.x + half) - m), a.y - (a.hat === 'chef' || a.hat === 'party' ? 262 : a.hat ? 236 : 218) * M.roomDepth(a.y), '#fff', '#FFF1D0', '#6B3F2E', z); }
+  const half = W / 2 / cam.z; for (const a of S.room.crew) { const z = fs(17), m = a.title.length * z * .29 + z; pill(a.title, clamp(a.x, Math.max(0, cam.x - half) + m, Math.min(rw, cam.x + half) - m), a.y - (a.hat === 'chef' || a.hat === 'party' ? 262 : a.hat ? 236 : 218) * M.roomDepth(a.y), '#fff', '#FFF1D0', '#6B3F2E', z); }
   if (q.length && !q[0].path.length) { const p = clamp(w.serve[i] / M.serveTime(u, s.floor), 0, 1), [x, y] = [R.queue(0)[0], R.queue(0)[1] + 14]; cx.fillStyle = 'rgba(255,255,255,.92)'; rr(x - 80, y, 160, 18, 9); cx.fill(); cx.fillStyle = '#2FB98A'; rr(x - 76, y + 4, Math.max(10, 152 * p), 10, 5); cx.fill(); }
-  if (u.cash > 0) cashBubble(u, R.till[0], R.till[1] - 192 + Math.sin(time * 3) * 4);
-  pill('Ra sảnh', 450, 1174, '#E07C96', '#C24F70', '#fff', 22);
+  if (u.cash > 0) cashBubble(u, R.till[0], R.till[1] - 192 + bob(3, 4), press?.[0] === 'cash');
+  if (press?.[0] === 'out') { cx.fillStyle = 'rgba(255,255,255,.4)'; rr(330, 1136, 240, 74, 20); cx.fill(); }
+  pill('Ra sảnh', 450, 1174, '#D0607F', '#C24F70', '#fff', fs(24, 12));
   if (s.hour > 17) { const a = clamp((s.hour - 17) / 4, 0, 1), g = cx.createRadialGradient(450, 420, 120, 450, 560, 900); g.addColorStop(0, `rgba(255,214,130,${a * .16})`); g.addColorStop(1, `rgba(50,36,120,${a * .3})`); cx.fillStyle = g; cx.fillRect(0, 0, rw, rh); }
   floats();
 }

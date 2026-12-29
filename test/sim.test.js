@@ -84,3 +84,20 @@ test('tầng trên không ai đi ra từ cổng trệt', () => {
   const s = M.newGame(); s.lv = 9; s.money = 1e6; M.buildFloor(1, 'food'); s.floors[1].left = 0; M.tick(.1); ['tea', 'pizza', 'sushi', 'juice'].forEach((x, i) => M.openShop(1, i, x)); s.floors[0].units.fill(null);
   for (let i = 0; i < 900; i++) { M.tick(.1); for (const c of M.S.crowd[1].cats) if (c.room < 0) assert.ok(c.y < D.MALL.yb + 1200); }
 });
+
+test('tạm dừng: khách và đồng hồ đứng yên, việc xây tầng vẫn chạy', () => {
+  const s = M.newGame(); s.lv = 9; s.money = 1e6; run(20); M.buildFloor(1, 'food'); const h = s.hour, left = s.floors[1].left, pos = JSON.stringify(M.S.crowd[0].cats.map(c => [c.x, c.y])), cand = s.candLeft;
+  for (let i = 0; i < 50; i++) M.tick(.1, true);
+  assert.equal(s.hour, h); assert.equal(JSON.stringify(M.S.crowd[0].cats.map(c => [c.x, c.y])), pos); assert.ok(Math.abs(left - 5 - s.floors[1].left) < 1e-6); assert.ok(s.candLeft < cand); run(1); assert.ok(s.hour > h);
+});
+test('thu hết chỉ lấy tiền của tầng đang xem', () => {
+  const s = M.newGame(); s.floors[1].state = 'open'; s.floors[1].theme = 'food'; s.floors[1].units[0] = { ...s.floors[0].units[0], cash: 70 }; s.floors[0].units[0].cash = 30; s.floors[0].units[1].cash = 45; const m = s.money;
+  assert.equal(M.cashOn(0), 75); assert.equal(M.collectAll(0), 75); assert.equal(s.money, m + 75); assert.equal(M.cashOn(0), 0); assert.equal(M.cashOn(1), 70);
+});
+test('thiếu tiền thì báo đúng số còn thiếu', () => {
+  const s = M.newGame(); s.money = 1000; s.lv = 9; const r = M.openShop(0, 2, 'coffee'); assert.equal(r.ok, false); assert.equal(r.msg, `Thiếu ${M.fmt(SHOP.coffee.cost - 1000)} xu`); assert.equal(s.money, 1000);
+});
+test('bản lưu nhớ tiệm đang xem', () => {
+  let raw; globalThis.localStorage = { getItem: () => raw, setItem: (k, v) => { raw = v; }, removeItem() {} };
+  M.newGame(); M.enter(0); M.save(); assert.equal(JSON.parse(raw).inRoom, 0); M.exitRoom(); M.save(); assert.equal(JSON.parse(raw).inRoom, null); delete globalThis.localStorage;
+});
