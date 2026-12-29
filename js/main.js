@@ -12,7 +12,7 @@ async function boot() {
   UI.bind(); M.on(UI.notify); UI.splash(saved, () => start(saved));
 }
 function start(saved) {
-  W.init($('#world'), $('#mini'), UI.onWorldTap);
+  W.init($('#world'), UI.onWorldTap);
   const s = M.S.s, away = saved ? M.offline() : 0; if (away > 0) UI.notify('away', away);
   // trở lại đúng tiệm hoặc đúng góc sảnh lần trước
   if (s.view) { [W.cam.x, W.cam.y, W.cam.z] = s.view; W.nudge(); }

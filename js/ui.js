@@ -11,7 +11,6 @@ const front = id => pic('g_' + id);
 const C = '<span class="coin"></span>', GEM = '<span class="gem"></span>';
 const T = i => `T${i + 1}`;
 const left = sec => { const s = Math.ceil(sec); return `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`; };
-const LIFT = '<svg width="34" height="34" viewBox="0 0 34 34" aria-hidden="true"><rect x="4" y="3" width="26" height="28" rx="4" fill="#C98A4A"/><rect x="7" y="6" width="9" height="22" rx="1.5" fill="#D9EEFF"/><rect x="18" y="6" width="9" height="22" rx="1.5" fill="#D9EEFF"/><path d="M11.5 12l3 5h-6z" fill="#E8475A"/><path d="M22.5 22l3-5h-6z" fill="#0E8C6C"/></svg>';
 
 let view = null, arg = {}, busy = false, down = false, toastT, big = false, drag = null, paused = false;
 export const isOpen = () => !!view;
@@ -86,8 +85,7 @@ function hud(force) {
   ${till > 0 && f.state === 'open' ? `<button class="btn all" data-a="all">Thu hết ${cost(till)}</button>` : ''}
   ${e ? `<button class="alert" data-a="event">🔧 ${e.short}</button>` : ''}
   ${f.state === 'none' ? lot(s.floor) : f.state === 'build' ? progress(s.floor, f) : ''}
-  <div class="zoom"><button data-a="zin" aria-label="Phóng to">+</button><button data-a="zout" aria-label="Thu nhỏ">−</button></div>
-  <button class="side lift" data-a="lift"><span class="ic">${LIFT}</span><span class="tag">Thang máy</span></button>
+  <button class="side lift" data-a="lift"><img src="${pic('i_lift')}" alt=""><span class="tag">Thang máy</span></button>
   <nav class="menu">${tab('build', 'i_build', 'Xây dựng', view === 'build')}${tab('staff', 'i_staff', 'Nhân sự', view === 'staff')}${tab('shops', 'i_shop', 'Cửa hàng', view === 'shops')}${tab('tasks', 'i_task', 'Nhiệm vụ', view === 'tasks', n)}${tab('report', 'i_report', 'Báo cáo', view === 'report')}</nav>`;
   if (h !== lastHud) { lastHud = h; el.innerHTML = h; }
 }
@@ -193,7 +191,7 @@ const VIEWS = {
     <div class="row"><span class="m"><b>Thêm vào màn hình chính</b><small>Trong Safari, bấm Chia sẻ rồi chọn “Thêm vào MH chính”.</small></span></div>${btn('ask', 'Chơi lại từ đầu', 'w d')}<p class="c mut">Bản thử 0.5. Game tự lưu trên máy này.</p>`) + (arg.sure ? ask('Xoá toàn bộ tiến trình?', `Bạn sẽ mất ${esc(s.name)} đang ở ngày ${s.day}, cấp ${s.lv}. Không lấy lại được.`, 'Xoá', 'wipe') : '');
   },
   help() {
-    const l = [['i_shop', 'Xem tiệm', 'Kéo để đi quanh tầng, chụm hai ngón để thu phóng, chạm vào tiệm để vào trong.'], ['i_report', 'Thu tiền', 'Chạm bong bóng tiền, hoặc bấm Thu hết. Két đầy thì tiệm ngừng nhận tiền. Có mèo thu ngân thì tiền tự về ví.'], ['i_build', 'Mở rộng', 'Khai trương các tiệm đang đóng cửa, nâng cấp tiệm, rồi xây tầng mới khi đủ cấp.'], ['i_staff', 'Nhân viên', 'Mỗi tiệm có người riêng. Bảo vệ, lao công, kỹ thuật lo cho cả tầng và cần được nghỉ ca.'], ['i_task', 'Lên cấp', 'Nhận thưởng nhiệm vụ để có xu và điểm kinh nghiệm.']];
+    const l = [['i_shop', 'Xem tiệm', 'Kéo để đi quanh tầng, chụm hai ngón hoặc chạm đúp để thu phóng, chạm vào tiệm để vào trong.'], ['i_report', 'Thu tiền', 'Chạm bong bóng tiền, hoặc bấm Thu hết. Két đầy thì tiệm ngừng nhận tiền. Có mèo thu ngân thì tiền tự về ví.'], ['i_build', 'Mở rộng', 'Khai trương các tiệm đang đóng cửa, nâng cấp tiệm, rồi xây tầng mới khi đủ cấp.'], ['i_staff', 'Nhân viên', 'Mỗi tiệm có người riêng. Bảo vệ, lao công, kỹ thuật lo cho cả tầng và cần được nghỉ ca.'], ['i_task', 'Lên cấp', 'Nhận thưởng nhiệm vụ để có xu và điểm kinh nghiệm.']];
     return sheet('Cách chơi', l.map(([i, t, d]) => `<div class="row"><img src="${pic(i)}" alt=""><div class="m"><b>${t}</b><small>${d}</small></div></div>`).join('') + '<p class="c mut">Khi mở bảng hoặc bấm nút tạm dừng, mall đứng yên chờ bạn.</p>', { back: true, foot: btn('recoach', 'Chỉ lại từng bước') });
   },
 };
@@ -229,7 +227,7 @@ export async function goOut() {
 function act(r, good) { if (!r.ok) { play('bad'); toast(r.msg); return false; } play(good || 'good'); return true; }
 const A = {
   close, home() { close(); W.home(); }, out() { goOut(); }, upgrades(d) { open('shop', { i: +d.i }); }, crew(d) { open('crew', { i: +d.i }); }, hireCrew() { const u = S.s.floors[S.s.floor].units[arg.i], t = D.ROOMS[u.id].crew[u.crew]?.title; if (act(M.hireCrew(S.s.floor, arg.i))) toast(`${t} bắt đầu làm việc!`); }, shopTab(d) { arg.t = d.t; arg.id = null; }, coach() { S.s.coach = COACH.length; toast('Đã tắt chỉ dẫn. Xem lại ở Cài đặt, mục Cách chơi.'); }, recoach() { S.s.coach = 0; close(); }, help() { open('help', { from: 'settings' }); }, pause() { paused = !paused; }, grab() { big = !big; $('#panel .sheet').classList.toggle('big', big); lastHtml = ''; },
-  all() { const n = M.collectAll(S.s.floor); if (n) { play('coin'); coachDone(1); toast(`Đã thu ${fmt(n)} xu`); } }, zin() { W.zoomStep(1.4); }, zout() { W.zoomStep(1 / 1.4); },
+  all() { const n = M.collectAll(S.s.floor); if (n) { play('coin'); coachDone(1); toast(`Đã thu ${fmt(n)} xu`); } },
   lift() { open('lift'); }, goto(d) { ride(+d.i); }, tasks() { open('tasks'); }, event() { open('event'); }, settings() { open('settings'); }, shops() { open('shops'); }, report() { open('report'); }, staff() { open('staff'); },
   build() { open('floors'); },
   buildAt(d) { const i = +d.i, w = lockWhy(i); if (w) { play('bad'); return toast(w); } const used = S.s.floors.map(f => f.theme); open('build', { i, from: view === 'floors' && 'floors', theme: Object.keys(D.THEMES).find(k => k !== 'market' && !used.includes(k)) || 'food' }); },
@@ -304,6 +302,6 @@ export function splash(saved, start) {
     c.querySelectorAll('.pick').forEach(b => { b.onclick = () => { mgr = +b.dataset.m; c.querySelectorAll('.pick').forEach(x => { x.classList.toggle('sel', x === b); x.setAttribute('aria-pressed', x === b); }); play('tap'); }; });
     c.querySelector('form').onsubmit = e => { e.preventDefault(); name = $('#nm').value.trim() || 'AOEN Mall'; document.activeElement.blur(); M.newGame(mgr, name); M.save(); play('good'); done(); };
   };
-  const done = () => { c.remove(); $('#hud').hidden = false; $('#mini').hidden = false; setSound(S.s.sound); look(); start(); hud(true); };
+  const done = () => { c.remove(); $('#hud').hidden = false; setSound(S.s.sound); look(); start(); hud(true); };
   saved ? done() : first(); // đã có mall thì vào thẳng chỗ đang chơi
 }

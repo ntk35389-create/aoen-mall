@@ -14,7 +14,7 @@ export function loadImages(progress) { let n = 0; return Promise.all(CORE.map(k 
 const roomArt = id => ['r_', 'c_', 'd_'].map(p => p + id);
 export const preRoom = id => Promise.all(roomArt(id).map(k => img[k] || load(k)));
 
-let cv, cx, mini, mx, W = 1, H = 1, dpr = 1, onTap = () => {}, time = 0, press = null, hint = null, held = 0; // held: số ngón đang đặt trên sảnh
+let cv, cx, W = 1, H = 1, dpr = 1, onTap = () => {}, time = 0, press = null, hint = null, held = 0; // held: số ngón đang đặt trên sảnh
 /** Tuỳ chọn hiển thị: calm giảm chuyển động, text phóng chữ trong cảnh. */
 export const opt = { calm: false, text: 1 };
 /** Chỉ tay vào một chỗ trong cảnh khi hướng dẫn: ['shop'|'cash'|'empty', ô] hoặc null. */
@@ -29,9 +29,9 @@ const baseZ = () => S.room ? Math.min(Math.max(W / D.ROOM.w, H * .7 / D.ROOM.h),
 const maxZ = () => baseZ() * 3;
 const TOP = 150, BOT = 104; // chỗ cho thanh trên và menu dưới, tính theo px màn hình
 
-export function init(canvas, minimap, tap) {
-  setImages(img); cv = canvas; cx = cv.getContext('2d'); mini = minimap; mx = mini.getContext('2d'); onTap = tap; S.cam = cam;
-  mini.width = 224; mini.height = 175; resize(); new ResizeObserver(resize).observe(cv); bind(); home();
+export function init(canvas, tap) {
+  setImages(img); cv = canvas; cx = cv.getContext('2d'); onTap = tap; S.cam = cam;
+  resize(); new ResizeObserver(resize).observe(cv); bind(); home();
 }
 function resize() {
   const r = cv.getBoundingClientRect(); if (!r.width) return;
@@ -58,7 +58,6 @@ export const nudge = () => { cam.vx = cam.vy = 0; cam.to = null; limit(); };
 const toWorld = (sx, sy) => [cam.x + (sx - W / 2) / cam.z, cam.y + (sy - H / 2) / cam.z];
 export const toScreen = (x, y) => [(x - cam.x) * cam.z + W / 2, (y - cam.y) * cam.z + H / 2];
 function zoomAt(sx, sy, z) { const [x, y] = toWorld(sx, sy); cam.z = clamp(z, minZ(), maxZ()); cam.x = x - (sx - W / 2) / cam.z; cam.y = y - (sy - H / 2) / cam.z; limit(); }
-export function zoomStep(f) { cam.vx = cam.vy = 0; cam.to = { z: clamp((cam.to?.z ?? cam.z) * f, minZ(), maxZ()), x: cam.x, y: cam.y }; }
 export function focusUnit(i, z) { const q = D.SLOTS[i]; cam.vx = cam.vy = 0; cam.to = { x: q.x, y: q.y - 60, z: z ? baseZ() * z : cam.z }; }
 export function place(i) { focusUnit(i); Object.assign(cam, cam.to); cam.to = null; limit(); }
 
@@ -89,9 +88,6 @@ function bind() {
   };
   cv.addEventListener('pointerup', end); cv.addEventListener('pointercancel', end);
   cv.addEventListener('wheel', e => { e.preventDefault(); cam.to = null; const [x, y] = pos(e); if (e.ctrlKey || !e.shiftKey) zoomAt(x, y, cam.z * Math.exp(-clamp(e.deltaY, -80, 80) * .004)); else { cam.x += e.deltaY / cam.z; limit(); } }, { passive: false });
-  // bản đồ nhỏ: chạm hoặc kéo để nhảy tới chỗ đó
-  const jump = e => { const r = mini.getBoundingClientRect(); cam.vx = cam.vy = 0; cam.to = null; cam.x = (e.clientX - r.left) / r.width * dim().w; cam.y = (e.clientY - r.top) / r.height * dim().h; limit(); };
-  mini.addEventListener('pointerdown', e => { mini.setPointerCapture(e.pointerId); jump(e); }); mini.addEventListener('pointermove', e => { if (e.buttons) jump(e); });
 }
 
 const TOPY = q => q.y - D.MALL.h - 26; // chỗ treo bong bóng tiền
@@ -145,13 +141,11 @@ export function draw(dt, hold) {
   const f = s.floors[s.floor], view = S.room ? 'room' : f.state;
   cx.setTransform(dpr, 0, 0, dpr, 0, 0); cx.imageSmoothingQuality = 'high';
   const view2 = () => cx.setTransform(dpr * cam.z, 0, 0, dpr * cam.z, dpr * (W / 2 - cam.x * cam.z), dpr * (H / 2 - cam.y * cam.z));
-  if (view === 'room') { drawRoom(s, f, view2); mini.style.visibility = 'hidden'; return; }
-  mini.style.visibility = '';
+  if (view === 'room') { drawRoom(s, f, view2); return; }
   const [, y0] = toScreen(0, 0), [, y1] = toScreen(0, D.WORLD.h);
   cx.fillStyle = s.floor ? '#B9E2F0' : '#DECDC6'; cx.fillRect(0, 0, W, H); cx.fillStyle = '#A9DDF2'; cx.fillRect(0, 0, W, Math.max(0, (y0 + y1) / 2));
   view2(); cx.drawImage(floorArt(s.floor), 0, 0, D.WORLD.w, D.WORLD.h);
   if (view === 'open') { drawFloor(s, f); arrow(); } else drawRaw(s, f);
-  drawMini(f);
 }
 
 // Phần tĩnh của tầng vẽ sẵn một lần, chỉ vẽ lại khi có tiệm hay tầng mới.
@@ -285,17 +279,6 @@ function drawRoom(s, f, view2) {
   pill('Ra sảnh', 450, 1174, '#D0607F', '#C24F70', '#fff', fs(24, 12));
   if (s.hour > 17) { const a = clamp((s.hour - 17) / 4, 0, 1), g = cx.createRadialGradient(450, 420, 120, 450, 560, 900); g.addColorStop(0, `rgba(255,214,130,${a * .16})`); g.addColorStop(1, `rgba(50,36,120,${a * .3})`); cx.fillStyle = g; cx.fillRect(0, 0, rw, rh); }
   floats();
-}
-
-let mt = 1;
-function drawMini(f) {
-  if (++mt % 6) return; const d = D.WORLD, k = mini.width / d.w; mx.setTransform(k, 0, 0, k, 0, 0); mx.drawImage(floorArt(S.s.floor), 0, 0, d.w, d.h);
-  if (f.state === 'open') {
-    if (!S.s.floor) { const m = img.luckyfount, a = img.aoen; mx.drawImage(m, D.MALL.cx - 280, D.MALL.yb + 390, 560, 460); mx.drawImage(a, D.MALL.cx - 330, D.MALL.yb + 1010, 660, 520); }
-    D.SLOTS.forEach((q, i) => { const u = f.units[i], a = u && shopArt(u.id, need); if (a) { putShop(mx, q, a[0]); putShop(mx, q, a[1]); } });
-    mx.fillStyle = '#E8475A'; for (const c of S.crowd[S.s.floor].cats) if (c.room < 0) { mx.beginPath(); mx.arc(c.x, c.y - 30, 26, 0, 7); mx.fill(); }
-  } else { mx.globalCompositeOperation = 'saturation'; mx.fillStyle = '#888'; mx.fillRect(0, 0, d.w, d.h); mx.globalCompositeOperation = 'source-over'; }
-  const w = Math.min(d.w - 24, W / cam.z), h = Math.min(d.h - 24, H / cam.z); mx.strokeStyle = '#E8475A'; mx.lineWidth = 34; mx.strokeRect(clamp(cam.x - w / 2, 13, d.w - w - 13), clamp(cam.y - h / 2, 13, d.h - h - 13), w, h);
 }
 
 /** Ảnh chân dung nhân viên tiệm, vẽ bằng chính bộ khớp. */
