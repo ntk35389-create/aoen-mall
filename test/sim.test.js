@@ -111,3 +111,24 @@ test('bản lưu nhớ tiệm đang xem', () => {
   let raw; globalThis.localStorage = { getItem: () => raw, setItem: (k, v) => { raw = v; }, removeItem() {} };
   M.newGame(); M.enter(0); M.save(); assert.equal(JSON.parse(raw).inRoom, 0); M.exitRoom(); M.save(); assert.equal(JSON.parse(raw).inRoom, null); delete globalThis.localStorage;
 });
+
+test('hai tiệm hợp nhau đứng sát nhau thì bán đắt hơn, đổi chỗ không mất tiền', () => {
+  const s = M.newGame(); s.money = 1e6; const apple = s.floors[0].units[0], p0 = M.price(apple, 0);
+  assert.ok(M.openShop(0, 3, 'flower').ok); assert.deepEqual(M.pairsOn(0), []); // khác dãy thì chưa hợp
+  const m = s.money; assert.ok(M.swap(0, 3, 2).ok); assert.equal(s.money, m); assert.deepEqual(M.pairsOn(0), [[0, 2]]); assert.ok(Math.abs(M.price(apple, 0) / p0 - 1.3) < .02);
+  s.cityId = 2; assert.ok(Math.abs(M.price(apple, 0) / p0 - 1.6) < .02); assert.equal(M.swap(0, 7, 8).ok, false);
+});
+test('khách quý: chỉ ghé khi đủ tiệm, chạm thì vào sổ, gặp lại thêm tim, giữ nguyên qua chi nhánh', () => {
+  const s = M.newGame(); const mup = M.guestDef('mup'), pair = M.guestDef('doi2'), city = M.guestDef('dn1');
+  assert.equal(M.guestSpot(0, mup), 0); assert.equal(M.guestSpot(0, pair), -1); assert.equal(M.guestSpot(0, city), -1);
+  run(D.GUEST_STAY); assert.ok(M.S.guest, 'khách quý phải tới trong nửa phút đầu');
+  const id = M.S.guest.def.id, m = s.money, r = M.welcome(); assert.ok(r.ok && r.isNew && r.n >= 400); assert.equal(s.money, m + r.n); assert.equal(M.welcome().ok, false); assert.equal(s.book[id], 1);
+  assert.ok(M.bookBonus() > 1); run(40); assert.notEqual(M.S.guest?.st, 'visit');
+  s.book = { mup: 3 }; s.money = 1e9; for (let i = 0; i < 5; i++) { if (i) { M.buildFloor(i, 'food'); s.floors[i].left = 0; run(.1); } fill(i, 10); for (let k = 0; k < D.UNITS; k++) M.upgrade(i, k, 'seats'); }
+  assert.equal(M.newBranch(0).ok, false); assert.ok(M.newBranch(3).ok); assert.equal(M.city(), 'Đà Lạt'); assert.deepEqual(M.S.s.book, { mup: 3 });
+});
+test('quà mỗi ngày: một lần một ngày, liên tiếp thì lớn dần, ngày 7 có mèo quà', () => {
+  const s = M.newGame(); assert.equal(M.giftReady(), false); s.gift = { day: '', streak: 0 };
+  let last = 0; for (let d = 1; d <= 7; d++) { const day = `2027-01-0${d}`, m = s.money, r = M.claimGift(day); assert.equal(r.n, d); assert.ok(r.coins > last); last = r.coins; assert.equal(s.money, m + r.coins); assert.equal(M.claimGift(day).ok, false); assert.equal(!!r.guest, d === 7); }
+  assert.equal(M.bookCount(), 1); assert.equal(M.giftDay('2027-01-20'), 1);
+});

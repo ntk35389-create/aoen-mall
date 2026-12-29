@@ -124,3 +124,16 @@ label.row{cursor:pointer}
 .side.alert{left:4px;top:calc(var(--st) + 184px);animation:nudge 1.6s infinite}.side.alert i{display:grid;place-items:center;width:48px;height:48px;margin:auto;border-radius:50%;background:var(--red);border:2.5px solid #FFD0D5;box-shadow:var(--drop);font-style:normal;font-size:23px}
 @media(max-height:560px){.side.alert{top:calc(var(--st) + 100px);left:76px}}
 .calm .side.alert{animation:none}
+/* sơ đồ xếp tiệm */
+.map{display:grid;grid-template-columns:1fr 1fr;gap:12px}.map h3{text-align:center;margin:0 0 6px}.slot{display:flex;align-items:center;gap:8px;width:100%;min-height:62px;padding:5px 8px 5px 5px;background:#fff;border:2.5px solid var(--line);border-radius:18px;text-align:left;font:800 14px/1.15 "Baloo 2"}.slot img{width:48px;height:48px;object-fit:contain;flex:none}.slot.empty{border-style:dashed;color:#9B7B6B}.slot.empty b{width:48px;text-align:center;font-size:26px}.slot.sel{border-color:#F08A1D;background:#FFF1B5}.slot.fit{border-color:#E84A6F;background:#FFE3EA}
+.link{display:block;height:20px;line-height:20px;text-align:center;font-style:normal;color:#E3D3C6;font-size:15px}.link.on{color:#E84A6F;font-size:21px}
+.tile .pic{position:relative}.tile .pic em{position:absolute;left:6px;top:6px;padding:2px 8px;border-radius:10px;background:#E84A6F;color:#fff;font:800 11.5px "Baloo 2";font-style:normal}.tile.fit{border-color:#E84A6F}
+/* sổ mèo */
+.book{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.card2{display:flex;flex-direction:column;align-items:center;text-align:center;gap:1px;background:#fff;border:2.5px solid var(--line);border-radius:18px;padding:6px 4px 8px;line-height:1.15}.card2 img{width:76px;height:76px;border-radius:50%;background:#FFE4DF}.card2 b{font:800 13.5px/1.15 "Baloo 2"}.card2 small{font-size:11.5px}.card2.no img{filter:brightness(0) opacity(.28);background:#F1E6DC}.card2.near{border-color:#F2A32B;background:#FFF7D6}.card2 .city{color:#8A56B8;font-weight:800}.hearts{color:#E84A6F;font-size:15px}
+.faces{display:flex;align-items:center;gap:4px}.faces img{width:30px;height:30px;border-radius:50%;background:#FFE4DF}.faces img.no{filter:brightness(0) opacity(.28)}
+/* quà mỗi ngày */
+.days{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}.day{display:flex;flex-direction:column;align-items:center;gap:2px;background:#fff;border:2.5px solid var(--line);border-radius:16px;padding:6px 2px}.day img{width:38px;height:38px;object-fit:contain}.day b{font:800 12.5px "Baloo 2"}.day small{font-size:12px;font-weight:800}.day.now{border-color:#F08A1D;background:#FFF1B5}.day.got{opacity:.55}.day:last-child{grid-column:span 2}
+.menu button{min-width:0}.menu .tag{white-space:nowrap}
+
+.link:not(.on){visibility:hidden}
+.card2.no img,.faces img.no{background:none}

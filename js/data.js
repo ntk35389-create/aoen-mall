@@ -23,15 +23,22 @@ export const entryOn = () => ENTRY;
 
 // Số radian của chu kỳ bước cho mỗi đơn vị cơ thể đi được. Một chu kỳ (hai bước) dài khoảng 161 đơn vị, đo từ độ sải chân trong rig.js.
 export const STEP = .039;
-export const CITIES = ['Hà Nội', 'Đà Nẵng', 'Sài Gòn', 'Đà Lạt', 'Hải Phòng', 'Nha Trang', 'Cần Thơ', 'Huế']; // mỗi chi nhánh một thành phố
+// Mỗi chi nhánh ở một thành phố, mỗi nơi chuộng một kiểu nên phải xếp mall khác đi.
+export const CITY = [
+  { name: 'Hà Nội', perk: 'Nơi bắt đầu, chưa có gì đặc biệt' },
+  { name: 'Đà Nẵng', perk: 'Phố biển: Hải sản, Nước ép, Kem bán gấp rưỡi', hot: ['fish', 'juice', 'icecream'] },
+  { name: 'Sài Gòn', perk: 'Thích đi đôi: cặp tiệm hợp nhau thưởng gấp đôi', pair: 2 },
+  { name: 'Đà Lạt', perk: 'Xứ hoa: Tiệm hoa, Cà phê, Bánh ngọt bán gấp rưỡi', hot: ['flower', 'coffee', 'donut'] },
+];
+export const CITIES = CITY.map(c => c.name);
 export const START_MONEY = 6000;
 
 const S = (id, name, cost, rate) => ({ id, name, cost, rate });
 // rate: doanh thu ước tính mỗi giờ trong game
 export const THEMES = {
   market: { name: 'Chợ tươi', perk: 'Giá mở tiệm rẻ nhất', shops: [
-    S('apple', 'Trái cây', 3000, 260), S('donut', 'Bánh ngọt', 4500, 320), S('coffee', 'Cà phê', 6000, 370),
-    S('flower', 'Tiệm hoa', 7500, 410), S('fish', 'Hải sản', 9500, 480), S('toy', 'Đồ chơi', 12000, 560)] },
+    S('apple', 'Trái cây', 2000, 260), S('donut', 'Bánh ngọt', 2800, 320), S('coffee', 'Cà phê', 3600, 370),
+    S('flower', 'Tiệm hoa', 4200, 410), S('fish', 'Hải sản', 6500, 480), S('toy', 'Đồ chơi', 8500, 560)] },
   food: { name: 'Ẩm thực', perk: 'Đông khách hơn 10%', shops: [
     S('tea', 'Trà sữa', 8500, 420), S('icecream', 'Kem tươi', 7000, 390), S('noodle', 'Mì cay', 12000, 560),
     S('juice', 'Nước ép', 14000, 610), S('pizza', 'Pizza', 18000, 720), S('sushi', 'Sushi', 24000, 880)] },
@@ -54,6 +61,30 @@ export const FLOORS = [
 ];
 // sao của một tầng: mở đủ số tiệm này được 1 sao, mở kín tầng được 2 sao, nâng cấp mọi tiệm được 3 sao
 export const STAR_SHOPS = 5, STARS_NEXT = 2;
+// tầng càng cao mọi thứ càng đắt, vì tầng cao kiếm được nhiều hơn
+export const FLOOR_MULT = [1, 1.8, 3, 4.5, 6.5];
+
+// ---------- cặp tiệm hợp nhau: đặt sát nhau cùng một dãy thì cả hai bán đắt hơn ----------
+export const PAIR_BONUS = .3;
+export const PAIRS = [['apple', 'flower'], ['donut', 'coffee'], ['fish', 'sushi'], ['toy', 'claw'], ['tea', 'icecream'], ['noodle', 'juice'], ['apple', 'juice'], ['coffee', 'book'],
+  ['flower', 'dress'], ['pizza', 'arcade'], ['icecream', 'cinema'], ['hat', 'sneaker'], ['sneaker', 'bowling'], ['lipstick', 'dress'], ['camera', 'lipstick'], ['guitar', 'mic']];
+export const likes = id => PAIRS.filter(p => p.includes(id)).map(p => p[0] === id ? p[1] : p[0]);
+
+// ---------- khách quý: chạm để mời vào tiệm, rồi có tên trong Sổ mèo ----------
+// need: tiệm phải có trên tầng; hai tiệm thì phải đứng sát nhau. city: chỉ ghé ở thành phố đó.
+const G = (id, name, cat, hat, need, city) => ({ id, name, cat, hat, need, city });
+export const GUESTS = [
+  G('mup', 'Bác Mướp', 0, 'straw', ['apple']), G('bong', 'Bé Bông', 1, 'party', ['donut']), G('mun', 'Chú Mun', 2, 'beret', ['coffee']),
+  G('sua', 'Cô Sữa', 3, 'bonnet', ['flower']), G('cam', 'Anh Cam', 4, 'rain', ['fish']), G('dau', 'Nhóc Đậu', 5, 'cap', ['toy']),
+  G('na', 'Chị Na', 6, 'phones', ['tea']), G('bo', 'Bé Bơ', 7, 'sweat', ['icecream']), G('kep', 'Anh Kẹp', 2, 'hachi', ['noodle']), G('lu', 'Cụ Lu', 5, 'glasses', ['pizza']),
+  G('doi1', 'Nhà thơ Miu', 3, 'beret', ['donut', 'coffee']), G('doi2', 'Cô dâu Mít', 1, 'crown', ['apple', 'flower']), G('doi3', 'Hot girl Kẹo', 6, 'glasses', ['tea', 'icecream']),
+  G('doi4', 'Vua mì Bún', 0, 'chef', ['noodle', 'juice']), G('doi5', 'Thuyền trưởng Ngao', 7, 'cap', ['fish', 'sushi']), G('doi6', 'Tiểu thư Vani', 3, 'bonnet', ['flower', 'dress']),
+  G('doi7', 'Game thủ Tít', 4, 'phones', ['pizza', 'arcade']), G('doi8', 'Ca sĩ Ri', 2, 'party', ['guitar', 'mic']),
+  G('dn1', 'Lính cứu hộ Sóng', 4, 'helmet', ['juice'], 1), G('dn2', 'Ngư ông Lưới', 5, 'straw', ['fish'], 1),
+  G('sg1', 'Sếp Vàng', 0, 'glasses', ['donut', 'coffee'], 2), G('sg2', 'Ngôi sao Lấp Lánh', 1, 'crown', ['lipstick', 'dress'], 2),
+  G('dl1', 'Làm vườn Thông', 7, 'straw', ['flower'], 3), G('dl2', 'Công chúa Sương', 6, 'crown', ['coffee', 'book'], 3),
+];
+export const GUEST_STAY = 30, GUEST_HEARTS = 3, BOOK_NEW = .02, BOOK_HEART = .01;
 
 export const UPGRADES = [
   { id: 'machine', name: 'Máy móc', desc: 'Phục vụ nhanh hơn 20%', cost: 2100, icon: 'i_build' },

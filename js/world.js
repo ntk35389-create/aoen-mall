@@ -2,6 +2,7 @@
 import * as D from './data.js';
 import * as M from './sim.js';
 import { drawCat, setImages } from './rig.js';
+import { GOODS } from './rigdata.js';
 import { buildFloor, shopArt, putShop, spotIn, FRONT } from './mall.js';
 const { S, clamp } = M;
 
@@ -17,7 +18,7 @@ export const preRoom = id => Promise.all(roomArt(id).map(k => img[k] || load(k))
 let cv, cx, W = 1, H = 1, dpr = 1, onTap = () => {}, time = 0, press = null, hint = null, held = 0; // held: số ngón đang đặt trên sảnh
 /** Tuỳ chọn hiển thị: calm giảm chuyển động, text phóng chữ trong cảnh. */
 export const opt = { calm: false, text: 1 };
-/** Chỉ tay vào một chỗ trong cảnh khi hướng dẫn: ['shop'|'cash'|'empty', ô] hoặc null. */
+/** Chỉ tay vào một chỗ trong cảnh khi hướng dẫn: 'shop', 'cash', 'empty', 'guest' hoặc null. */
 export const point = h => { hint = h; };
 const bob = (sp, a, ph = 0) => opt.calm ? 0 : Math.sin(time * sp + ph) * a;
 const fs = (size, min = 11.5) => Math.max(size, min / cam.z) * opt.text; // chữ trong cảnh không bao giờ nhỏ hơn 11 điểm trên màn hình
@@ -102,6 +103,7 @@ function hit(x, y) {
     if (S.room.crew.some(a => Math.abs(x - a.x) < 60 && y < a.y && y > a.y - 210)) return ['crew'];
     return null;
   }
+  const g = S.guest; if (g?.st === 'stroll' && Math.abs(x - g.x) < Math.max(85, 30 / cam.z) && y > g.y - 300 && y < g.y + 40) return ['guest'];
   for (const [i, q] of D.SLOTS.entries()) { const u = f.units[i]; if (u && ready(u) && Math.abs(x - q.x) < 100 && Math.abs(y - TOPY(q)) < 46) return ['cash', i]; }
   const { cx: mx0, yb, flat, sx, n, h } = D.MALL, up = D.wallY(x) - y, lx = Math.abs(x - mx0) - flat;
   if (Math.abs(x - mx0) < 115 && y < yb + 34 && y > yb - 330) return ['lift'];
@@ -202,6 +204,8 @@ function drawFloor(s, f) {
     const p = M.staffBy(a.id); if (!p) continue; const g = D.GEAR[p.role];
     list.push([a.y, () => { person(a, { k: p.cat, x: a.x, y: a.y, dir: a.dir, ph: a.ph, back: a.back && !a.act, mode: a.act ? g.act : 'walk', hat: g.hat, tool: g.tool }); pill(p.name, a.x, a.y - (g.hat ? 174 : 154) * M.depth(a.y), '#D0607F', '#B94467', '#fff', fs(17)); }]);
   }
+  const g = S.guest?.fl === s.floor ? S.guest : null;
+  if (g) list.push([g.y, () => guestCat(g)]);
   list.sort((a, b) => a[0] - b[0]).forEach(l => l[1]());
   for (const p of FRONT(s.floor)) if (seen(p.x, p.y, p.w, p.w * 1.3)) sprite(p.k, p.x, p.y, p.w, p.flip);
   f.units.forEach((u, i) => {
@@ -209,10 +213,29 @@ function drawFloor(s, f) {
     if (ready(u)) cashBubble(u, q.x, TOPY(q) + bob(3, 5, i), press?.[0] === 'cash' && press[1] === i);
     if (press?.[1] === i && press[0] === 'shop') glow(q);
   });
+  for (const [i, k] of M.pairsOn(s.floor)) { const a = D.SLOTS[i], b = D.SLOTS[k]; heart((a.x + b.x) / 2, (a.y + b.y) / 2 - D.MALL.h + 14 + bob(2.4, 3, i), fs(24, 10)); }
+  if (g?.st === 'stroll') wish(g);
   if (press?.[0] === 'empty') glow(D.SLOTS[press[1]]);
   const next = f.units.findIndex(u => !u); if (next >= 0 && s.money >= 3000) { const q = D.SLOTS[next]; pill('+ Mở tiệm', q.x, q.y - 40 + bob(3, 4), '#FFE88A', '#FFB62B', '#6B3F2E', fs(27, 12)); }
   if (press?.[0] === 'lift') { cx.fillStyle = 'rgba(255,255,255,.38)'; rr(D.MALL.cx - 100, D.MALL.yb - 420, 200, 440, 60); cx.fill(); }
   floats();
+}
+/** Khách quý: to hơn khách thường, đứng trên vòng sáng vàng. */
+function guestCat(g) {
+  const z = M.depth(g.y) * M.HALL * 1.15, r = 1 + bob(4, .08);
+  if (g.st === 'stroll') { cx.save(); cx.fillStyle = 'rgba(255,205,70,.42)'; cx.strokeStyle = '#FFB62B'; cx.lineWidth = 6; cx.beginPath(); cx.ellipse(g.x, g.y - 3, 76 * r, 27 * r, 0, 0, 7); cx.fill(); cx.stroke(); cx.restore(); }
+  person(g, { k: g.def.cat, x: g.x, y: g.y, dir: g.dir, ph: g.ph, back: g.back && g.path.length > 0, mode: g.path.length ? 'walk' : 'wave', hat: g.def.hat, joy: g.joy, scale: z });
+}
+function item(k, x, y, size) { const a = GOODS[k], w = a[2] >= a[3] ? size : size * a[2] / a[3], h = a[2] >= a[3] ? size * a[3] / a[2] : size; cx.drawImage(img.goods, a[0], a[1], a[2], a[3], x - w / 2, y - h / 2, w, h); }
+/** Bong bóng "mình muốn món này" trên đầu khách quý; cặp tiệm thì hai món. */
+function wish(g) {
+  const k = fs(30, 16) / 30, need = g.def.need, w = (need.length > 1 ? 130 : 78) * k, h = 74 * k, y = g.y - 205 * M.depth(g.y) * 1.1 - h / 2 + bob(3, 5);
+  cx.fillStyle = '#FFF7D6'; cx.strokeStyle = '#F2A32B'; cx.lineWidth = 5; cx.beginPath(); cx.moveTo(g.x - 12, y + h / 2 - 2); cx.lineTo(g.x, y + h / 2 + 16); cx.lineTo(g.x + 12, y + h / 2 - 2); cx.fill(); rr(g.x - w / 2, y - h / 2, w, h, h / 2); cx.fill(); cx.stroke();
+  need.forEach((id, i) => item(D.GOOD[id] || 'bag', g.x + (need.length > 1 ? (i ? 1 : -1) * 27 * k : 0), y, 50 * k));
+}
+function heart(x, y, r) {
+  cx.save(); cx.translate(x, y); cx.fillStyle = '#fff'; cx.strokeStyle = '#E8A0B0'; cx.lineWidth = 3; cx.beginPath(); cx.arc(0, 0, r, 0, 7); cx.fill(); cx.stroke();
+  cx.scale(r / 16, r / 16); cx.fillStyle = '#E84A6F'; cx.beginPath(); cx.moveTo(0, 9); cx.bezierCurveTo(-18, -3, -7, -15, 0, -5); cx.bezierCurveTo(7, -15, 18, -3, 0, 9); cx.fill(); cx.restore();
 }
 /** Sáng lên khi ngón tay đang đặt vào một tiệm. */
 function glow(q) { cx.save(); cx.translate(q.x, q.y); cx.transform(q.side, .5, 0, 1, 0, 0); cx.fillStyle = 'rgba(255,255,255,.34)'; cx.strokeStyle = '#FFC94A'; cx.lineWidth = 9; rr(-D.MALL.sx / 2 + 4, -D.MALL.h + 4, D.MALL.sx - 8, D.MALL.h - 8, 14); cx.fill(); cx.stroke(); cx.restore(); }
@@ -227,8 +250,8 @@ function cashBubble(u, x, y, hot) {
 export const pops = got => got.forEach(([i, n]) => { const q = D.SLOTS[i]; S.fx.push({ x: q.x, y: TOPY(q), text: '+' + M.fmt(n), kind: 'coin', t: 0 }); });
 /** Mũi tên hướng dẫn: chỉ xuống đúng chỗ, hoặc nằm ở mép màn hình chỉ về phía đó. */
 function arrow() {
-  if (!hint || S.room) return; const f = S.s.floors[S.s.floor], i = hint === 'cash' ? f.units.findIndex(u => u?.cash > 0) : hint === 'empty' ? f.units.indexOf(null) : f.units.findIndex(Boolean); if (i < 0) return;
-  const q = D.SLOTS[i], [X, Y] = toScreen(q.x, hint === 'cash' ? TOPY(q) - 30 : q.y - 250), x = clamp(X, 34, W - 34), y = clamp(Y, 190, H - 230), off = Math.hypot(X - x, Y - y) > 6, a = off ? Math.atan2(Y - y, X - x) : Math.PI / 2;
+  if (!hint || S.room || (hint === 'guest' && !S.guest)) return; const f = S.s.floors[S.s.floor], i = hint === 'guest' ? 0 : hint === 'cash' ? f.units.findIndex(u => u?.cash > 0) : hint === 'empty' ? f.units.indexOf(null) : f.units.findIndex(Boolean); if (i < 0) return;
+  const q = D.SLOTS[i], [X, Y] = hint === 'guest' ? toScreen(S.guest.x, S.guest.y - 330) : toScreen(q.x, hint === 'cash' ? TOPY(q) - 30 : q.y - 250), x = clamp(X, 34, W - 34), y = clamp(Y, 190, H - 230), off = Math.hypot(X - x, Y - y) > 6, a = off ? Math.atan2(Y - y, X - x) : Math.PI / 2;
   cx.setTransform(dpr, 0, 0, dpr, 0, 0); cx.save(); cx.translate(x, y); cx.rotate(a); cx.translate(bob(4, 5) - (off ? 0 : 22), 0); cx.fillStyle = '#FFC23A'; cx.strokeStyle = '#fff'; cx.lineWidth = 4; cx.lineJoin = 'round'; cx.beginPath();
   [[22, 0], [0, -19], [0, -8], [-20, -8], [-20, 8], [0, 8], [0, 19]].forEach(([p, r], n) => n ? cx.lineTo(p, r) : cx.moveTo(p, r)); cx.closePath(); cx.stroke(); cx.fill(); cx.restore();
 }
@@ -282,5 +305,11 @@ const faces = {};
 export function portrait(id, i) {
   const key = id + i; if (faces[key]) return faces[key]; const c = document.createElement('canvas'), a = D.ROOMS[id].crew[i]; c.width = c.height = 200; const x = c.getContext('2d'); x.fillStyle = '#FFE4DF'; x.fillRect(0, 0, 200, 200);
   for (const t of [0, 5.2]) { x.fillStyle = '#FFE4DF'; x.fillRect(0, 0, 200, 200); drawCat(x, a, { k: a.cat, x: 92, y: 252, dir: 1, ph: 0, mode: a.act === 'cheer' || a.act === 'jog' ? 'wave' : a.act, t, scale: .84, hat: a.hat, tool: a.tool, apron: D.ROOMS[id].apron }); }
+  return faces[key] = c.toDataURL('image/webp', .9);
+}
+/** Chân dung một khách quý cho Sổ mèo. */
+export function guestPortrait(g) {
+  const key = 'q' + g.id; if (faces[key]) return faces[key]; const c = document.createElement('canvas'); c.width = c.height = 200; const x = c.getContext('2d');
+  drawCat(x, {}, { k: g.cat, x: 96, y: 262, dir: 1, ph: 0, mode: 'wait', t: 0, scale: .88, hat: g.hat });
   return faces[key] = c.toDataURL('image/webp', .9);
 }

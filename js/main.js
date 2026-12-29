@@ -17,6 +17,8 @@ function start(saved) {
   // trở lại đúng tiệm hoặc đúng góc sảnh lần trước
   if (s.view) { [W.cam.x, W.cam.y, W.cam.z] = s.view; W.nudge(); }
   if (s.inRoom != null) { const i = s.inRoom, u = s.floors[s.floor].units[i]; if (u) W.preRoom(u.id).catch(() => {}).then(() => { if (!M.S.room && !UI.isOpen() && M.enter(i)) { W.home(); UI.refresh(); } }); }
+  const gift = () => { if (M.giftReady() && !UI.isOpen()) UI.open('gift'); }; // quà mỗi ngày: hiện một lần khi vào game
+  if (saved) setTimeout(gift, 900);
   let last = performance.now(), ui = 0;
   const frame = now => {
     const dt = clamp((now - last) / 1000, 0, .1); last = now;
@@ -25,7 +27,7 @@ function start(saved) {
   };
   requestAnimationFrame(frame);
   // rời app thì lưu, quay lại thì tính tiền lúc vắng mặt
-  document.addEventListener('visibilitychange', () => { if (!M.S.s) return; if (document.hidden) M.save(); else { const n = M.offline(); last = performance.now(); if (n > 0) UI.notify('away', n); } });
+  document.addEventListener('visibilitychange', () => { if (!M.S.s) return; if (document.hidden) M.save(); else { const n = M.offline(); last = performance.now(); if (n > 0) UI.notify('away', n); gift(); } });
   addEventListener('pagehide', () => M.save());
 }
 if (new URLSearchParams(location.search).has('test')) window.__game = { M, W, UI };
