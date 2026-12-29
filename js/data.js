@@ -90,4 +90,27 @@ export const PROPS = [
   { k: 'bench', x: 900, y: 1110, w: 200 }, { k: 'bench', x: 1800, y: 1130, w: 200 },
   { k: 'planter', x: 1345, y: 1400, w: 270 }, { k: 'planter', x: 250, y: 1390, w: 250 }, { k: 'planter', x: 2400, y: 1400, w: 250 },
 ];
-export const TABLES = [[560, 1300], [860, 1370], [1750, 1370], [2060, 1290], [2120, 1010], [1050, 1290]].map(([x, y]) => ({ x, y, w: 250 }));
+// Ghế trên sảnh: mỗi bàn 2 ghế đối diện, mỗi ghế dài 2 chỗ.
+export const CHAIR_DX = 84;
+export const TABLES = [[560, 1300], [800, 1370], [1750, 1370], [2060, 1290], [2120, 1010], [1050, 1290]].map(([x, y]) => ({ x, y, w: 128 }));
+export const SEATS = [
+  ...TABLES.flatMap((t, i) => [-1, 1].map(d => ({ x: t.x + d * CHAIR_DX, y: t.y + 6, dir: -d, table: i, lift: 0, stand: [t.x + d * (CHAIR_DX + 46), t.y + 2] }))),
+  ...PROPS.filter(p => p.k === 'bench').flatMap(p => [-1, 1].map(d => ({ x: p.x + d * 42, y: p.y + 4, dir: -d, bench: p.x, lift: 40, stand: [p.x + d * 42, p.y + 34] }))),
+];
+
+// Lối dọc giữa các chậu cây, bồn nước, ghế để đi từ dãy tiệm xuống khu ngồi
+export const AISLES = [472, 1098, 1602, 1945, 2320];
+
+// Món khách cầm trên tay sau khi mua; EAT là món ăn uống được khi ngồi.
+export const GOOD = {
+  apple: 'apple', donut: 'donut', coffee: 'coffee', flower: 'flower', fish: 'fish', toy: 'toy',
+  tea: 'tea', icecream: 'icecream', noodle: 'bag', juice: 'juice', pizza: 'pizza', sushi: 'fish',
+  claw: 'toy', arcade: 'popcorn', guitar: 'bag', mic: 'juice', bowling: 'juice', cinema: 'popcorn',
+};
+export const EAT = new Set(['apple', 'donut', 'coffee', 'fish', 'tea', 'icecream', 'juice', 'pizza', 'popcorn']);
+
+// Trang phục và việc nhân viên làm khi dừng lại
+export const GEAR = {
+  barista: { hat: 'visor', act: 'serve' }, cashier: { hat: 'visor', act: 'wave' }, baker: { hat: 'chef', act: 'serve' },
+  guard: { hat: 'cap', act: 'look' }, cleaner: { tool: 'broom', act: 'sweep' }, tech: { hat: 'helmet', tool: 'wrench', act: 'fix' },
+};

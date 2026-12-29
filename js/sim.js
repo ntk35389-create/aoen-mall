@@ -29,7 +29,7 @@ export function newGame(mgr = 0, name = 'AOEN Mall') {
   return S.s;
 }
 const freshDay = () => ({ rev: [0, 0, 0, 0, 0], served: 0, lost: 0, events: 0, spent: 0 });
-export function resetCrowd() { S.crowd = D.FLOORS.map(() => ({ cats: [], next: 1, q: Array(D.UNITS).fill(0).map(() => []), serve: Array(D.UNITS).fill(0), seats: Array(D.TABLES.length * 2).fill(null) })); S.fx = []; }
+export function resetCrowd() { S.crowd = D.FLOORS.map(() => ({ cats: [], crew: [], next: 1, q: Array(D.UNITS).fill(0).map(() => []), serve: Array(D.UNITS).fill(0), seats: Array(D.SEATS.length).fill(null) })); S.fx = []; }
 
 export function save() {
   if (!S.s) return;
@@ -180,10 +180,17 @@ export function nextDay() {
 }
 
 // ---------- khách đi lại ----------
+export const depth = y => .9 + .28 * clamp((y - 600) / 800, 0, 1); // càng gần người xem càng to
 const lane = () => rnd(800, 850);
-function go(c, x, y) { const l = lane(); c.path = Math.abs(c.x - x) < 90 ? [[x, y]] : [[c.x + (x > c.x ? 25 : -25), l], [x, l], [x, y]]; }
+const LOW = 1080; // từ đây trở xuống là khu ngồi
+function go(c, x, y) {
+  const l = lane(), m = rnd(1172, 1212), a = c.y > LOW, b = y > LOW, nudge = x > c.x ? 25 : -25;
+  if (a !== b) { // đổi khu: đi vòng qua lối trống gần nhất thay vì xuyên qua đồ đạc
+    const s = D.AISLES.reduce((p, q) => Math.abs(q - c.x) + Math.abs(q - x) < Math.abs(p - c.x) + Math.abs(p - x) ? q : p) + rnd(-14, 14), [p, q] = a ? [m, l] : [l, m];
+    c.path = [[c.x, p], [s, p], [s, q], [x, q], [x, y]];
+  } else { const h = a ? m : l; c.path = Math.abs(c.x - x) < 90 && !a ? [[x, y]] : [[a ? c.x : c.x + nudge, h], [x, h], [x, y]]; }
+}
 export const queuePos = (unit, j) => [D.unitX(unit) - 96 + (j % 4) * 66, D.SHOP_Y + 58 + Math.floor(j / 4) * 58];
-export const seatPos = k => { const t = D.TABLES[k >> 1]; return [t.x + (k & 1 ? 90 : -90), t.y - 8]; };
 
 function spawn(fl) {
   const w = S.crowd[fl]; if (w.cats.length > 26) return;
@@ -201,13 +208,15 @@ function choose(fl, c) {
 function leave(c) { const e = pick(D.ENTRY); c.st = 'leave'; c.unit = -1; go(c, e.x, e.y); }
 function step(c, dt) {
   if (!c.path.length) return true;
-  let left = c.sp * dt;
+  let left = c.sp * dt; c.joy = Math.max(0, (c.joy || 0) - dt);
   while (left > 0 && c.path.length) {
     const [x, y] = c.path[0], dx = x - c.x, dy = y - c.y, d = Math.hypot(dx, dy);
     if (Math.abs(dx) > 3) c.dir = dx > 0 ? 1 : -1;
+    c.back = dy < 0 && -dy > Math.abs(dx); // đi vào phía trong thì thấy lưng
+    c.ph += Math.min(d, left) * .095 / (.5 * depth(c.y)); // bước chân theo đúng quãng đường
     if (d <= left) { c.x = x; c.y = y; left -= d; c.path.shift(); } else { c.x += dx / d * left; c.y += dy / d * left; left = 0; }
   }
-  c.ph += dt * 9; return !c.path.length;
+  return !c.path.length;
 }
 const fx = (fl, x, y, text, kind) => { if (fl === S.s.floor) S.fx.push({ x, y, text, kind, t: 0 }); };
 
@@ -227,9 +236,9 @@ function tickFloor(fl, dt) {
         const p = price(u, fl), add = Math.min(p, Math.max(0, tillMax(u) - u.cash));
         u.cash += add; u.today += add; u.served++; s.day_.rev[fl] += add; s.day_.served++; s.stats.served++; addXp(1);
         if (add > 0) fx(fl, D.unitX(i), D.SHOP_Y - 60, '+' + add, 'coin'); else fx(fl, D.unitX(i), D.SHOP_Y - 60, 'Két đầy!', 'full');
-        head.buys++; head.last = i;
+        head.buys++; head.last = i; head.item = D.GOOD[u.id] || 'bag'; head.joy = .9;
         const r = Math.random(), free = w.seats.map((v, k) => v ? -1 : k).filter(k => k >= 0);
-        if (r < .4 && free.length) { const k = pick(free); w.seats[k] = head.id; head.seat = k; head.st = 'toSeat'; const [x, y] = seatPos(k); go(head, x, y); }
+        if (r < .4 && free.length) { const k = pick(free); w.seats[k] = head.id; head.seat = k; head.st = 'toSeat'; go(head, ...D.SEATS[k].stand); }
         else if (r < (f.theme === 'fun' ? .85 : .65) && head.buys < 3) choose(fl, head); else leave(head);
       }
     } else w.serve[i] = 0;
@@ -242,10 +251,26 @@ function tickFloor(fl, dt) {
       const u = f.units[c.unit], q = w.q[c.unit];
       if (u && q.length < queueMax(u)) { c.st = 'queue'; q.push(c); c.path = [queuePos(c.unit, q.length - 1)]; }
       else { s.day_.lost++; s.mood = clamp(s.mood - .25, 0, 100); fx(fl, c.x, c.y - 120, 'Đông quá!', 'sad'); c.last = c.unit; leave(c); }
-    } else if (c.st === 'queue') c.dir = 1;
-    else if (c.st === 'toSeat') { c.st = 'sit'; c.t = rnd(7, 13); }
-    else if (c.st === 'sit') { c.t -= dt; if (c.t <= 0) { w.seats[c.seat] = null; c.seat = undefined; leave(c); } }
+    } else if (c.st === 'queue') { c.dir = 1; c.back = true; c.joy = 0; }
+    else if (c.st === 'toSeat') { const q = D.SEATS[c.seat]; c.st = 'sit'; c.t = rnd(9, 16); c.dir = q.dir; c.back = false; c.x = q.x; c.y = q.y; }
+    else if (c.st === 'sit') { c.t -= dt; if (c.t <= 0) { w.seats[c.seat] = null; [c.x, c.y] = D.SEATS[c.seat].stand; c.seat = undefined; if (D.EAT.has(c.item)) c.item = null; leave(c); } }
     else if (c.st === 'leave') w.cats.splice(n, 1);
+  }
+}
+
+/** Nhân viên đang trực đi lại trên sảnh và làm việc của mình. Chỉ để nhìn, không đổi chỉ số. */
+function tickCrew(fl, dt) {
+  const f = S.s.floors[fl], w = S.crowd[fl]; if (f.state !== 'open') return;
+  const duty = S.s.staff.filter(p => p.floor === fl && working(p));
+  w.crew = w.crew.filter(a => duty.some(p => p.id === a.id));
+  for (const p of duty) if (!w.crew.some(a => a.id === p.id)) w.crew.push({ id: p.id, x: 240, y: 850, path: [], dir: 1, ph: 0, sp: 92, act: false, t: 0 });
+  for (const a of w.crew) {
+    if (!step(a, dt)) continue;
+    if (!a.act) { a.act = true; a.t = rnd(4, 7); a.back = false; continue; }
+    a.t -= dt; if (a.t > 0) continue;
+    a.act = false; const p = duty.find(p => p.id === a.id), shops = f.units.map((u, i) => i).filter(i => f.units[i]);
+    if (p.role === 'guard' || p.role === 'cleaner' || !shops.length) go(a, rnd(420, 2350), pick([rnd(790, 880), rnd(1180, 1230)]));
+    else { const free = shops.filter(i => !w.crew.some(b => b !== a && b.unit === i)), i = a.unit = pick(free.length ? free : shops); go(a, D.unitX(i) + 158, D.SHOP_Y + rnd(40, 70)); }
   }
 }
 
@@ -261,7 +286,7 @@ export function tick(dt) {
   s.ad = Math.max(0, s.ad - dt); s.adCd = Math.max(0, s.adCd - dt);
   s.candLeft -= dt; if (s.candLeft <= 0) refreshCands();
   const rev0 = s.day_.rev.reduce((a, b) => a + b, 0);
-  for (let i = 0; i < s.floors.length; i++) tickFloor(i, dt);
+  for (let i = 0; i < s.floors.length; i++) { tickFloor(i, dt); tickCrew(i, dt); }
   s.rate += ((s.day_.rev.reduce((a, b) => a + b, 0) - rev0) / dt - s.rate) * Math.min(1, dt / 60);
 
   for (const p of s.staff) p.energy = clamp(p.energy + (working(p) ? -10 * (1.4 - p.hard / 150) : 16) * dt / (5 * D.HOUR), 0, 100);

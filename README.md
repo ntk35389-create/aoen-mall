@@ -18,5 +18,6 @@ GitHub Pages lấy thẳng từ nhánh `main`. Bật một lần ở **Settings 
 - `js/data.js`: giá tiền, tiệm, nhân viên, nhiệm vụ. Chỉnh cân bằng game ở đây.
 - `js/sim.js`: mô phỏng khách, tiền, ca làm, sự cố, lưu game.
 - `js/world.js`: vẽ tầng, kéo, chụm hai ngón, bản đồ nhỏ.
+- `js/rig.js`: mèo ghép từ bộ phận rời (đầu, thân, đuôi, tay hai khúc, chân hai khúc) và các tư thế; `js/rigdata.js` chứa toạ độ khớp
 - `js/ui.js`: các bảng và nút bấm.
 - `assets/`: tranh, font Baloo 2 và Nunito (giấy phép OFL).

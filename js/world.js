@@ -1,10 +1,11 @@
 // Vẽ một tầng lên canvas và xử lý kéo, chụm hai ngón, lăn chuột.
 import * as D from './data.js';
 import * as M from './sim.js';
+import { drawCat, setImages } from './rig.js';
 const { S, clamp } = M;
 
 const img = {};
-const NAMES = ['hall', 'empty', 'build', 'shutter', 'elevator', 'fountain', 'desk', 'tree', 'table', 'bench', 'planter', ...Object.keys(D.SHOP), ...Array.from({ length: 8 }, (_, i) => 'cat' + i)];
+const NAMES = ['hall', 'empty', 'build', 'shutter', 'elevator', 'fountain', 'desk', 'tree', 'chair', 'round', 'goods', 'gear', 'bench', 'planter', ...Object.keys(D.SHOP), ...Array.from({ length: 8 }, (_, i) => 'rig' + i)];
 export function loadImages(progress) {
   let n = 0;
   return Promise.all(NAMES.map(k => new Promise((res, rej) => {
@@ -21,7 +22,7 @@ const maxZ = () => baseZ() * 2.6;
 const TOP = 150, BOT = 120; // chỗ cho thanh trên và menu dưới, tính theo px màn hình
 
 export function init(canvas, minimap, tap) {
-  cv = canvas; cx = cv.getContext('2d'); mini = minimap; mx = mini.getContext('2d'); onTap = tap;
+  setImages(img); cv = canvas; cx = cv.getContext('2d'); mini = minimap; mx = mini.getContext('2d'); onTap = tap;
   mini.width = 224; mini.height = 126; resize(); new ResizeObserver(resize).observe(cv); bind(); home();
 }
 function resize() {
@@ -102,15 +103,14 @@ function coin(x, y, r) {
   cx.strokeStyle = '#E98A12'; cx.lineWidth = r * .12; cx.beginPath(); cx.arc(x, y, r * .72, 0, 7); cx.stroke();
   cx.fillStyle = '#E98A12'; cx.beginPath(); for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, q = i % 2 ? r * .2 : r * .46; cx.lineTo(x + Math.cos(a) * q, y + Math.sin(a) * q); } cx.fill();
 }
-function cat(k, x, y, dir, walk, ph, h) {
-  const i = img['cat' + k], w = h * i.width / i.height, bob = walk ? Math.abs(Math.sin(ph)) * 7 : Math.sin(time * 2 + ph) * 1.5, tilt = walk ? Math.sin(ph) * .05 : 0;
-  shadow(x, y, w * .72, .22); cx.save(); cx.translate(x, y - bob); cx.rotate(tilt); cx.scale(dir, 1 + (walk ? 0 : Math.sin(time * 2 + ph) * .012)); cx.drawImage(i, -w / 2, -h, w, h); cx.restore();
+const mode = c => c.path.length ? 'walk' : 'wait';
+const SC = .5; // mèo cao khoảng 145 đơn vị thế giới
+function person(key, o) { const d = M.depth(o.y) * SC; o = { t: time, scale: d, ...o, y: o.y - (o.lift || 0) }; if (o.mode !== 'sit') shadow(o.x, o.y + 2, 84 * M.depth(o.y), .22); drawCat(cx, key, o); }
+function sitter(w, k) {
+  const c = w.seats[k] && w.cats.find(c => c.id === w.seats[k] && c.st === 'sit'); if (!c) return;
+  person(c, { k: c.k, x: c.x, y: c.y, dir: c.dir, ph: c.ph, mode: 'sit', lift: D.SEATS[k].lift, item: c.item, eat: D.EAT.has(c.item) });
 }
-function seated(k, x, y, dir) {
-  const i = img['cat' + k], h = 150, w = h * i.width / i.height, cut = .7;
-  cx.save(); cx.translate(x, y - 50 - h * cut + Math.sin(time * 2 + x) * 1.5); cx.scale(dir, 1); cx.drawImage(i, 0, 0, i.width, i.height * cut, -w / 2, 0, w, h * cut); cx.restore();
-}
-const depth = y => .86 + .3 * clamp((y - 600) / 800, 0, 1);
+function chair(x, y, dir) { const i = img.chair, s = .245 * M.depth(y); shadow(x, y + 2, 66, .2); cx.save(); cx.translate(x - dir * 5, y); cx.scale(dir * s, s); cx.drawImage(i, -i.width * .52, -i.height); cx.restore(); }
 
 export function draw(dt) {
   time += dt; const s = S.s; if (!s || !cx) return;
@@ -134,18 +134,19 @@ function drawFloor(s, f) {
   const tint = { market: null, food: 'rgba(255,206,120,.13)', fashion: 'rgba(255,150,200,.12)', fun: 'rgba(130,120,255,.13)' }[f.theme];
   if (tint) { cx.fillStyle = tint; cx.fillRect(0, 420, D.WORLD.w, D.WORLD.h - 420); }
   f.units.forEach((u, i) => { const x = D.unitX(i); shadow(x, D.SHOP_Y + 4, 330, .26); sprite(u ? u.id : 'shutter', x, D.SHOP_Y, u ? 300 : 285); });
-  for (const p of D.PROPS) list.push([p.y, () => { shadow(p.x, p.y, p.w * .95); sprite(p.k, p.x, p.y, p.w); }]);
+  for (const p of D.PROPS) list.push([p.y, () => { shadow(p.x, p.y, p.w * .95); sprite(p.k, p.x, p.y, p.w); D.SEATS.forEach((q, k) => { if (q.bench === p.x && p.k === 'bench') sitter(w, k); }); }]);
   D.TABLES.forEach((t, i) => list.push([t.y, () => {
-    shadow(t.x, t.y, t.w);
-    for (const k of [0, 1]) { const id = w.seats[i * 2 + k], c = id && w.cats.find(c => c.id === id && c.st === 'sit'); if (c) seated(c.k, t.x + (k ? 88 : -88), t.y - 20, k ? -1 : 1); }
-    sprite('table', t.x, t.y, t.w);
+    D.SEATS.forEach((q, k) => { if (q.table === i) { chair(q.x, q.y, q.dir); sitter(w, k); } });
+    shadow(t.x, t.y + 12, 70); sprite('round', t.x, t.y + 14, t.w);
   }]));
-  for (const c of w.cats) if (c.st !== 'sit') list.push([c.y, () => cat(c.k, c.x, c.y, c.dir, c.path.length > 0, c.ph, 138 * depth(c.y))]);
-  s.staff.forEach((p, n) => { // nhân viên đang trực đi tuần trên sảnh
-    if (p.floor !== s.floor || !M.working(p)) return;
-    const a = time * .16 + n * 1.9, x = 1330 + Math.sin(a) * 900, y = 905 + Math.sin(a * 2.3) * 30, dir = Math.cos(a) > 0 ? 1 : -1;
-    list.push([y, () => { cat(p.cat, x, y, dir, true, time * 7 + n, 145 * depth(y)); pill(p.name, x, y - 172 * depth(y), '#5FA6F7', '#2F6BD6', '#fff', 19); }]);
-  });
+  for (const c of w.cats) if (c.st !== 'sit') {
+    const q = c.st === 'queue' && !c.path.length, first = q && w.q[c.unit][0] === c;
+    list.push([c.y, () => person(c, { k: c.k, x: c.x, y: c.y, dir: c.dir, ph: c.ph, back: c.back, mode: first ? 'order' : mode(c), item: c.item, joy: c.joy })]);
+  }
+  for (const a of w.crew) {
+    const p = M.staffBy(a.id); if (!p) continue; const g = D.GEAR[p.role];
+    list.push([a.y, () => { person(a, { k: p.cat, x: a.x, y: a.y, dir: a.dir, ph: a.ph, back: a.back && !a.act, mode: a.act ? g.act : 'walk', hat: g.hat, tool: g.tool }); pill(p.name, a.x, a.y - (g.hat ? 186 : 166) * M.depth(a.y), '#5FA6F7', '#2F6BD6', '#fff', 19 * clamp(.8 / cam.z, .55, 1)); }]);
+  }
   list.sort((a, b) => a[0] - b[0]).forEach(l => l[1]());
 
   // tối dần về cuối ngày
