@@ -13,6 +13,8 @@ export const UNITS = SLOTS.length;
 export const LOOP = { l: 690, r: 2310, t: 960, b: 1985 }; // hành lang vòng quanh giếng trời
 export const ENTRY = [{ x: 270, y: 800 }, { x: 1500, y: 790 }, { x: 1500, y: 790 }, { x: 2690, y: 815 }]; // thang máy, cửa chính, thang cuốn
 
+// Số radian của chu kỳ bước cho mỗi đơn vị cơ thể đi được. Một chu kỳ (hai bước) dài khoảng 161 đơn vị, đo từ độ sải chân trong rig.js.
+export const STEP = .039;
 export const HOUR = 12;            // số giây thật cho 1 giờ trong game
 export const OPEN_H = 8, CLOSE_H = 22;
 export const SHIFTS = [

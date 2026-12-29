@@ -15,7 +15,7 @@ test('xây tầng cần cấp, tiền và đủ thời gian', () => {
   s.lv = 2; assert.equal(M.buildFloor(1, 'food').ok, true); assert.equal(s.money, 26000);
   assert.equal(M.buildFloor(1, 'food').ok, false); assert.equal(M.openShop(1, 0, 'tea').ok, false);
   run(61); assert.equal(s.floors[1].state, 'open'); assert.equal(M.openShop(1, 0, 'tea').ok, true);
-  assert.equal(M.openShop(1, 1, 'tea').ok, false); s.money = 1e6; assert.equal(M.openShop(1, 1, 'apple').ok, true); assert.ok(M.price(s.floors[1].units[0], 1) > D.SHOP.tea.rate / 3.1);
+  assert.equal(M.openShop(1, 1, 'tea').ok, false); s.money = 1e6; assert.equal(M.openShop(1, 1, 'apple').ok, true); assert.ok(M.price(s.floors[1].units[0], 1) > D.SHOP.tea.rate / 2.65);
 });
 test('dùng kim cương để xây xong ngay', () => { const s = M.newGame(); s.lv = 2; M.buildFloor(1, 'fun'); assert.ok(M.rush(1).ok); assert.equal(s.gems >= 25, true); assert.equal(s.floors[1].state, 'open'); });
 test('két có giới hạn, thu tiền cộng đúng', () => {

@@ -68,7 +68,7 @@ export const onDuty = (fl, role) => S.s.staff.filter(p => p.floor === fl && p.ro
 const skill = p => (p.speed + p.kind + p.hard) / 300;
 const boost = (fl, role, max) => { const l = onDuty(fl, role); return l.length ? Math.max(...l.map(skill)) * max : 0; };
 export const shopLevel = u => 1 + Math.floor(Object.values(u.up).reduce((a, b) => a + b, 0) / 4);
-export const price = (u, fl) => Math.round(D.SHOP[u.id].rate / 3.1 * (1 + .08 * u.up.decor) * (1 + .1 * (shopLevel(u) - 1)) * (1 + boost(fl, 'baker', .25)) * (u.crew > 2 ? 1.12 : 1) * (S.s.floors[fl].theme === D.SHOP[u.id].theme ? D.MATCH : 1));
+export const price = (u, fl) => Math.round(D.SHOP[u.id].rate / 2.65 * (1 + .08 * u.up.decor) * (1 + .1 * (shopLevel(u) - 1)) * (1 + boost(fl, 'baker', .25)) * (u.crew > 2 ? 1.12 : 1) * (S.s.floors[fl].theme === D.SHOP[u.id].theme ? D.MATCH : 1));
 export const serveTime = (u, fl) => 3.2 / (1 + .2 * u.up.machine) / (1 + boost(fl, 'barista', .6)) / (u.crew > 1 ? 1.25 : 1);
 export const queueMax = u => 3 + u.up.seats;
 export const tillMax = u => Math.round(D.SHOP[u.id].rate * 6 * (1 + .6 * u.up.till));
@@ -213,19 +213,22 @@ const walkIn = (c, x, y) => { const a = AISLE + (c.lane || 0) * .4; c.path = Mat
 
 function spawn(fl) {
   const w = S.crowd[fl]; if (w.cats.length > 44) return;
-  const e = pick(D.ENTRY), c = { id: w.next++, k: Math.floor(Math.random() * 8), x: e.x, y: e.y, path: [], st: 'walk', unit: -1, room: -1, sp: rnd(135, 175), dir: 1, ph: Math.random() * 6, buys: 0, t: 0 };
+  const e = pick(D.ENTRY), c = { id: w.next++, k: Math.floor(Math.random() * 8), x: e.x, y: e.y, path: [], st: 'walk', unit: -1, room: -1, sp: rnd(76, 100), dir: 1, ph: Math.random() * 6, buys: 0, t: 0 };
   w.cats.push(c); choose(fl, c);
 }
 export const inside = (fl, i) => S.crowd[fl].cats.reduce((n, c) => n + (c.room === i ? 1 : 0), 0);
+// quãng đường đi theo hành lang; khách thường ghé chỗ gần, thỉnh thoảng mới đi xa
+const walk = (c, x, y) => { const d = Math.abs(onLoop(c.x, c.y)[0] - onLoop(x, y)[0]); return Math.min(d, PERI - d); };
+const near = (c, list) => [pick(list), pick(list), pick(list)].sort((a, b) => walk(c, ...D.SLOTS[a].out) - walk(c, ...D.SLOTS[b].out))[0];
 function choose(fl, c) {
   const f = S.s.floors[fl], w = S.crowd[fl];
   const list = f.units.map((u, i) => i).filter(i => f.units[i] && i !== c.last);
   if (!list.length) return leave(c);
-  c.unit = pick(list);
-  if (w.q[c.unit].length >= queueMax(f.units[c.unit])) c.unit = pick(list); // nhìn thấy đông thì thử tiệm khác
+  c.unit = near(c, list);
+  if (w.q[c.unit].length >= queueMax(f.units[c.unit])) c.unit = near(c, list); // nhìn thấy đông thì thử tiệm khác
   c.st = 'go'; const q = D.SLOTS[c.unit]; go(c, ...q.out); c.path.push(q.door);
 }
-function leave(c) { const e = pick(D.ENTRY); c.st = 'leave'; c.unit = -1; go(c, e.x, e.y); }
+function leave(c) { const e = [pick(D.ENTRY), pick(D.ENTRY)].sort((a, b) => walk(c, a.x, a.y) - walk(c, b.x, b.y))[0]; c.st = 'leave'; c.unit = -1; go(c, e.x, e.y); }
 function step(c, dt) {
   c.joy = Math.max(0, (c.joy || 0) - dt); if (!c.path.length) return true;
   const inn = c.room >= 0; let left = c.sp * dt * (inn ? 1.2 : 1);
@@ -233,7 +236,7 @@ function step(c, dt) {
     const [x, y] = c.path[0], dx = x - c.x, dy = y - c.y, d = Math.hypot(dx, dy);
     if (Math.abs(dx) > 3) c.dir = dx > 0 ? 1 : -1;
     c.back = dy < 0 && -dy > Math.abs(dx); // đi vào phía trong thì thấy lưng
-    c.ph += Math.min(d, left) * .095 / (inn ? INSIDE * roomDepth(c.y) : HALL * depth(c.y)); // bước chân theo đúng quãng đường
+    c.ph += Math.min(d, left) * D.STEP / (inn ? INSIDE * roomDepth(c.y) : HALL * depth(c.y)); // bước chân theo đúng quãng đường
     if (d <= left) { c.x = x; c.y = y; left -= d; c.path.shift(); } else { c.x += dx / d * left; c.y += dy / d * left; left = 0; }
   }
   return !c.path.length;
@@ -306,7 +309,7 @@ export function exitRoom() { S.room = null; S.fx = []; }
 function makeCrew() {
   const u = S.s.floors[S.s.floor].units[S.room.unit]; if (!u) { S.room = null; return; }
   const R = D.room(u.id), old = S.room.crew;
-  S.room.crew = D.ROOMS[u.id].crew.slice(0, u.crew).map((d, i) => old[i] || { i, ...d, room: 0, x: i ? DOOR[0] : R.posts[0][0][0], y: i ? DOOR[1] : R.posts[0][0][1], dir: 1, ph: 0, sp: 120, lane: 60, path: [], at: 0, t: 0, act_: !i });
+  S.room.crew = D.ROOMS[u.id].crew.slice(0, u.crew).map((d, i) => old[i] || { i, ...d, room: 0, x: i ? DOOR[0] : R.posts[0][0][0], y: i ? DOOR[1] : R.posts[0][0][1], dir: 1, ph: 0, sp: 78, lane: 60, path: [], at: 0, t: 0, act_: !i });
 }
 /** Nhân viên của tiệm: chủ tiệm đứng quầy, hai người kia đi qua lại giữa hai chỗ làm. */
 function tickRoom(dt) {
@@ -326,7 +329,7 @@ function tickCrew(fl, dt) {
   const f = S.s.floors[fl], w = S.crowd[fl]; if (f.state !== 'open') return;
   const duty = S.s.staff.filter(p => p.floor === fl && working(p));
   w.crew = w.crew.filter(a => duty.some(p => p.id === a.id));
-  for (const p of duty) if (!w.crew.some(a => a.id === p.id)) w.crew.push({ id: p.id, x: 270, y: 830, room: -1, path: [], dir: 1, ph: 0, sp: 110, act: false, t: 0 });
+  for (const p of duty) if (!w.crew.some(a => a.id === p.id)) w.crew.push({ id: p.id, x: 270, y: 830, room: -1, path: [], dir: 1, ph: 0, sp: 80, act: false, t: 0 });
   for (const a of w.crew) {
     if (!step(a, dt)) continue;
     if (!a.act) { a.act = true; a.t = rnd(4, 7); a.back = false; continue; }

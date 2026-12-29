@@ -3,7 +3,7 @@
 import { RIG, PX, GOODS, GEAR, KIT } from './rigdata.js';
 const lerp = (a, b, t) => a + (b - a) * t, sin = Math.sin, cos = Math.cos, TAU = Math.PI * 2;
 const ARM = 1.16, HIP = 62, SEAT = 54;
-export const STRIDE = .095; // số radian bước chân cho mỗi đơn vị quãng đường, để bàn chân không bị trượt
+const CALM = .55; // nhịp chung của mọi động tác tại chỗ: nhỏ hơn là chậm rãi hơn
 
 const atlas = [], dark = [];
 let goods, gear, kit;
@@ -54,10 +54,10 @@ function pose(mode, L, t, ph, seed, o) {
   const br = sin(t * 2.1 + seed), P = { hip: HIP, lean: 0, n1: .05, n2: .18, f1: -.02, f2: .15, ln1: 0, ln2: 0, lf1: 0, lf2: 0, head: br * .015, hy: br * .8, tail: sin(t * 1.7 + seed) * .16, sy: 1 + br * .008, item: 0, liftN: 0, liftF: 0 };
   if (mode === 'walk') {
     const s = sin(ph), c = cos(ph);
-    P.ln1 = .6 * s + .06; P.ln2 = .1 + .95 * Math.max(0, c); P.lf1 = -.6 * s + .06; P.lf2 = .1 + .95 * Math.max(0, -c);
+    P.ln1 = .7 * s + .04; P.ln2 = .1 + .8 * Math.max(0, c); P.lf1 = -.7 * s + .04; P.lf2 = .1 + .8 * Math.max(0, -c);
     P.hip = Math.max(leg(L, P.ln1, P.ln2), leg(L, P.lf1, P.lf2)); // chân trụ luôn chạm đất
-    P.n1 = -.62 * s; P.n2 = .4 + .2 * -s; P.f1 = .62 * s; P.f2 = .4 + .2 * s;
-    P.lean = .05 + .02 * c; P.head = -.03 + .035 * sin(ph * 2); P.hy = 1.6 * sin(ph * 2 + .8); P.tail = .2 * sin(ph + .6); if (o.tool) { [P.n1, P.n2] = reach(L, 30, 8 + sin(ph * 2) * 2); P.tool = .3; }
+    P.n1 = -.4 * s; P.n2 = .3 + .12 * -s; P.f1 = .4 * s; P.f2 = .3 + .12 * s;
+    P.lean = .04 + .012 * c; P.head = -.02 + .02 * sin(ph * 2); P.hy = 1.6 * sin(ph * 2 + .8); P.tail = .2 * sin(ph + .6); if (o.tool) { [P.n1, P.n2] = reach(L, 30, 8 + sin(ph * 2) * 2); P.tool = .3; }
     P.liftN = Math.max(0, c) * 11; P.liftF = Math.max(0, -c) * 11;
     if (o.item) [P.n1, P.n2] = reach(L, 30, 22 + sin(ph * 2) * 2);
   } else if (mode === 'sit') {
@@ -118,13 +118,13 @@ export function drawCat(c, key, o) {
   cx = c; if (o.alpha !== undefined && o.alpha < 1) { cx.save(); cx.globalAlpha = Math.max(0, o.alpha); drawCat(c, key, { ...o, alpha: 1 }); c.restore(); return; }
   const k = o.k, m = RIG[k], L = LEN[k], t = o.t;
   let M = mem.get(key); if (!M) mem.set(key, M = { mode: o.mode, at: -9, seed: Math.random() * 9, from: null, x: o.x, y: o.y, last: null });
-  const P = pose(o.mode, L, t, o.ph, M.seed, o);
+  const P = pose(o.mode, L, t * CALM, o.ph, M.seed, o);
   if (M.mode !== o.mode) { M.from = M.last; M.hop = M.mode === 'sit' || o.mode === 'sit'; M.fx = M.x; M.fy = M.y; M.mode = o.mode; M.at = t; }
   // chuyển tư thế: hoà góc khớp cũ sang mới, lên hoặc xuống ghế thì nhún nhảy
-  const dur = M.hop ? .42 : .2, q = Math.min(1, (t - M.at) / dur), e = q * q * (3 - 2 * q); let x = o.x, y = o.y, air = 0;
+  const dur = M.hop ? .62 : .32, q = Math.min(1, (t - M.at) / dur), e = q * q * (3 - 2 * q); let x = o.x, y = o.y, air = 0;
   if (q < 1 && M.from) { for (const n of NUM) P[n] = lerp(M.from[n], P[n], e); if (M.hop) { x = lerp(M.fx, x, e); y = lerp(M.fy, y, e); air = sin(q * Math.PI) * 34; } }
   M.last = P; M.x = x; M.y = y;
-  air += P.up || 0; if (o.joy > 0) air += Math.abs(sin(o.joy * 7)) * 16;
+  air += P.up || 0; if (o.joy > 0) air += Math.abs(sin(o.joy * 3.5)) * 13;
 
   const src = atlas[k], dk = dark[k], s = o.scale, own = o.apron && apron(k, o.apron), blink = (t * .27 + M.seed) % 1 < .035, face = P.chew || blink || o.joy > 0 ? 'happy' : 'head';
   const hold = o.tool ? () => tool(o.tool, P.tool) : o.item ? () => good(o.item) : null;
