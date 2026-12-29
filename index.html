@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<title>AOEN Mall</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="description" content="Game mèo quản lý trung tâm thương mại: xây tầng, mở tiệm, tuyển nhân viên.">
+<meta name="theme-color" content="#5DB4F7">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="AOEN Mall">
+<meta name="robots" content="noindex">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="assets/icon-192.png">
+<link rel="apple-touch-icon" href="assets/icon-180.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="app">
+  <canvas id="world" aria-label="Tầng đang xem"></canvas>
+  <div id="hud" hidden></div>
+  <canvas id="mini" aria-label="Bản đồ nhỏ của tầng" hidden></canvas>
+  <div id="panel"></div>
+  <div id="doors" aria-hidden="true"><i></i><i></i><b></b></div>
+  <div id="toast" role="status" aria-live="polite"></div>
+  <div id="cover"><div class="load"><h1 class="sign">AOEN MALL</h1><div class="bar"><i id="loadbar"></i></div><p id="loadtext">Đang mở cửa…</p></div></div>
+</div>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
