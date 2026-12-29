@@ -74,9 +74,8 @@ function closed(x, side, k) {
     box(x, a, -12, w, 12, '#B9A5B3'); rnd(x, X + SX / 2 - 22, -22, 44, 8, 4, '#A08B9A');
     for (const p of [X, X + SX - 11]) { box(x, p, -OPEN - 2, 11, OPEN + 2, '#FFF3E4'); box(x, p + 8, -OPEN, 3, OPEN, 'rgba(150,110,100,.18)'); }
     rnd(x, X + 42, -186, SX - 84, 104, 14, 'rgba(110,70,90,.2)'); rnd(x, X + 40, -192, SX - 80, 104, 14, '#F08FA6'); rnd(x, X + 46, -186, SX - 92, 92, 10, '#FFF4F1');
-    paw(x, X + 78, -140, 23, '#F3A9BA'); paw(x, X + SX - 78, -140, 23, '#F3A9BA');
   });
-  words(x, side, X + SX / 2, -152, 'SẮP KHAI', 25, '#C74C6C'); words(x, side, X + SX / 2, -122, 'TRƯƠNG', 25, '#C74C6C');
+  words(x, side, X + SX / 2, -158, 'SẮP KHAI', 35, '#C74C6C'); words(x, side, X + SX / 2, -119, 'TRƯƠNG', 35, '#C74C6C');
 }
 
 // ---------- các tầng nhìn thấy phía trên ----------
