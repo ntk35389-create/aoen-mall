@@ -14,12 +14,12 @@ export const SLOTS = Array.from({ length: MALL.n * 2 }, (_, i) => {
   return { x, y, side, k, door: [x - side * 14, y + 14], out: [x - side * 46, y + 92] };
 });
 export const UNITS = SLOTS.length;
-// hành lang: một vòng khép kín đi sát hai dãy tiệm rồi vòng qua phía cổng
+// hành lang: một vòng khép kín đi sát hai dãy tiệm rồi vòng qua phía trước
 export const LOOP = [[-160, 180], [160, 180], [1460, 815], [470, 1120], [-470, 1120], [-1460, 815]].map(([x, y]) => [CX + x, YB + y]);
 export const MID = [CX, YB + 640];
-// lối vào: thang máy, hai đầu dãy, cổng chính (chỉ tầng trệt)
-export const ENTRY = [at(0, 62), at(-1655, 808), at(1655, 808), at(0, 1230), at(0, 1230)];
-export const entryOn = fl => fl ? ENTRY.slice(0, 3) : ENTRY;
+// lối vào: thang máy và hai đầu dãy
+export const ENTRY = [at(0, 62), at(-1655, 808), at(1655, 808)];
+export const entryOn = () => ENTRY;
 
 // Số radian của chu kỳ bước cho mỗi đơn vị cơ thể đi được. Một chu kỳ (hai bước) dài khoảng 161 đơn vị, đo từ độ sải chân trong rig.js.
 export const STEP = .039;

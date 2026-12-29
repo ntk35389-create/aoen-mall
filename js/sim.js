@@ -194,7 +194,7 @@ const walkIn = (c, x, y) => { const a = AISLE + (c.lane || 0) * .4; c.path = Mat
 
 function spawn(fl) {
   const w = S.crowd[fl]; if (w.cats.length > 44) return;
-  const e = pick(D.entryOn(fl)), c = { id: w.next++, k: Math.floor(Math.random() * 8), x: e.x, y: e.y, path: [], st: 'walk', unit: -1, room: -1, sp: rnd(76, 100), dir: 1, ph: Math.random() * 6, buys: 0, t: 0 };
+  const e = pick(D.entryOn()), c = { id: w.next++, k: Math.floor(Math.random() * 8), x: e.x, y: e.y, path: [], st: 'walk', unit: -1, room: -1, sp: rnd(76, 100), dir: 1, ph: Math.random() * 6, buys: 0, t: 0 };
   w.cats.push(c); choose(fl, c);
 }
 export const inside = (fl, i) => S.crowd[fl].cats.reduce((n, c) => n + (c.room === i ? 1 : 0), 0);
@@ -209,7 +209,7 @@ function choose(fl, c) {
   if (w.q[c.unit].length >= queueMax(f.units[c.unit])) c.unit = near(c, list); // nhìn thấy đông thì thử tiệm khác
   c.st = 'go'; const q = D.SLOTS[c.unit]; go(c, ...q.out); c.path.push(q.door);
 }
-function leave(c, fl) { const E = D.entryOn(fl), e = [pick(E), pick(E)].sort((a, b) => walk(c, a.x, a.y) - walk(c, b.x, b.y))[0]; c.st = 'leave'; c.unit = -1; go(c, e.x, e.y); }
+function leave(c, fl) { const E = D.entryOn(), e = [pick(E), pick(E)].sort((a, b) => walk(c, a.x, a.y) - walk(c, b.x, b.y))[0]; c.st = 'leave'; c.unit = -1; go(c, e.x, e.y); }
 function step(c, dt) {
   c.joy = Math.max(0, (c.joy || 0) - dt); if (!c.path.length) return true;
   const inn = c.room >= 0; let left = c.sp * dt * (inn ? 1.2 : 1);

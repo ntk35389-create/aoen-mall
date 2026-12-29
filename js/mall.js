@@ -135,4 +135,4 @@ function atrium(x, tone, img) {
   const n = VOID.length, e = VOID.map((p, i) => [p, VOID[(i + 1) % n]]); [7, 6, 0, 1, 2].forEach(i => rail(...e[i], i !== 6 && i !== 2)); [5, 3, 4].forEach(i => rail(...e[i]));
 }
 // vật ở phía trước sảnh: vẽ sau cùng vì ở gần người xem nhất
-export const FRONT = fl => fl ? [] : [['aoen', 0, 1530, 660, 1], ...[-1, 1].flatMap(s => [['planter', s * 1010, 1235, 200, -s], ['planter', s * 1340, 1070, 190, -s], ['cherry', s * 1690, 1290, 400, s], ['cherry', s * 1200, 1560, 440, -s], ['cherry', s * 660, 1790, 470, s]])].map(([k, x, y, w, d]) => ({ k, x: CX + x, y: YB + y, w, flip: d < 0 }));
+export const FRONT = fl => fl ? [] : [...[-1, 1].flatMap(s => [['planter', s * 1010, 1235, 200, -s], ['planter', s * 1340, 1070, 190, -s], ['cherry', s * 1690, 1290, 400, s], ['cherry', s * 1200, 1560, 440, -s], ['cherry', s * 660, 1790, 470, s]])].map(([k, x, y, w, d]) => ({ k, x: CX + x, y: YB + y, w, flip: d < 0 }));
