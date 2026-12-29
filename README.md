@@ -1,4 +1,4 @@
-# AOEN Mall (bản thử 0.6)
+# AOEN Mall (bản thử 0.7)
 
 Game mèo quản lý trung tâm thương mại, chạy trên trình duyệt, tối ưu cho iPhone.
 

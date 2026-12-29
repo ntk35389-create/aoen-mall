@@ -27,7 +27,7 @@ const dim = () => S.room ? D.ROOM : D.WORLD;
 const minZ = () => S.room ? Math.min(W / D.ROOM.w, H * .74 / D.ROOM.h) : Math.max(H / D.WORLD.h, W / D.WORLD.w); // thu nhỏ hết cỡ vẫn chỉ thấy bên trong AOEN
 const baseZ = () => S.room ? Math.min(Math.max(W / D.ROOM.w, H * .7 / D.ROOM.h), H * .86 / D.ROOM.h) : H / 2380;
 const maxZ = () => baseZ() * 3;
-const BOT = 104; // chỗ cho menu dưới khi ở trong tiệm, tính theo px màn hình
+const BOT = 82; // chỗ cho menu dưới khi ở trong tiệm, tính theo px màn hình
 
 export function init(canvas, tap) {
   setImages(img); cv = canvas; cx = cv.getContext('2d'); onTap = tap; S.cam = cam;
@@ -97,12 +97,12 @@ function hit(x, y) {
   const f = S.s.floors[S.s.floor]; if (f.state !== 'open') return null;
   if (S.room) {
     const u = f.units[S.room.unit], R = u && D.room(u.id); if (!u) return null;
-    if (Math.abs(x - R.till[0]) < 130 && Math.abs(y - R.till[1] + 185) < 62 && u.cash > 0) return ['cash', S.room.unit];
+    if (Math.abs(x - R.till[0]) < 130 && Math.abs(y - R.till[1] + 185) < 62 && ready(u)) return ['cash', S.room.unit];
     if (Math.abs(x - 450) < 130 && y > 1120) return ['out'];
     if (S.room.crew.some(a => Math.abs(x - a.x) < 60 && y < a.y && y > a.y - 210)) return ['crew'];
     return null;
   }
-  for (const [i, q] of D.SLOTS.entries()) { const u = f.units[i]; if (u && u.cash > 0 && Math.abs(x - q.x) < 100 && Math.abs(y - TOPY(q)) < 46) return ['cash', i]; }
+  for (const [i, q] of D.SLOTS.entries()) { const u = f.units[i]; if (u && ready(u) && Math.abs(x - q.x) < 100 && Math.abs(y - TOPY(q)) < 46) return ['cash', i]; }
   const { cx: mx0, yb, flat, sx, n, h } = D.MALL, up = D.wallY(x) - y, lx = Math.abs(x - mx0) - flat;
   if (Math.abs(x - mx0) < 115 && y < yb + 34 && y > yb - 330) return ['lift'];
   if (lx > 0 && lx < sx * n && up > -30 && up < h) { const i = Math.floor(lx / sx) * 2 + (x > mx0 ? 1 : 0); return [f.units[i] ? 'shop' : 'empty', i]; }
@@ -205,9 +205,8 @@ function drawFloor(s, f) {
   list.sort((a, b) => a[0] - b[0]).forEach(l => l[1]());
   for (const p of FRONT(s.floor)) if (seen(p.x, p.y, p.w, p.w * 1.3)) sprite(p.k, p.x, p.y, p.w, p.flip);
   f.units.forEach((u, i) => {
-    const q = D.SLOTS[i]; if (!u) return; const n = M.inside(s.floor, i);
-    if (n && cam.z > .27) pill(`${n} khách`, q.x + q.side * 70, q.y - 214, '#fff', '#FFF3E2', '#6B3F2E', fs(18));
-    if (u.cash > 0) cashBubble(u, q.x, TOPY(q) + bob(3, 5, i), press?.[0] === 'cash' && press[1] === i);
+    const q = D.SLOTS[i]; if (!u) return;
+    if (ready(u)) cashBubble(u, q.x, TOPY(q) + bob(3, 5, i), press?.[0] === 'cash' && press[1] === i);
     if (press?.[1] === i && press[0] === 'shop') glow(q);
   });
   if (press?.[0] === 'empty') glow(D.SLOTS[press[1]]);
@@ -217,12 +216,15 @@ function drawFloor(s, f) {
 }
 /** Sáng lên khi ngón tay đang đặt vào một tiệm. */
 function glow(q) { cx.save(); cx.translate(q.x, q.y); cx.transform(q.side, .5, 0, 1, 0, 0); cx.fillStyle = 'rgba(255,255,255,.34)'; cx.strokeStyle = '#FFC94A'; cx.lineWidth = 9; rr(-D.MALL.sx / 2 + 4, -D.MALL.h + 4, D.MALL.sx - 8, D.MALL.h - 8, 14); cx.fill(); cx.stroke(); cx.restore(); }
+/** Bong bóng chỉ hiện khi két đã đủ đáng để thu (hoặc đang được chỉ dẫn), để màn hình đỡ rối. */
+const ready = u => u.cash > 0 && (u.cash >= M.tillMax(u) * .25 || S.s.coach === 1);
 function cashBubble(u, x, y, hot) {
-  const full = u.cash >= M.tillMax(u), z = fs(26, 12) * (hot ? 1.18 : 1), k = z / 27; cx.font = `800 ${z}px "Baloo 2"`; const t = (full ? 'Đầy! ' : '') + M.fmt(u.cash), tw = cx.measureText(t).width + 74 * k, h = 54 * k;
-  cx.fillStyle = full ? '#C92F45' : '#fff'; cx.strokeStyle = full ? '#fff' : '#E8B98C'; cx.lineWidth = 4; rr(x - tw / 2, y - h / 2, tw, h, h / 2); cx.fill(); cx.stroke();
-  cx.beginPath(); cx.moveTo(x - 11, y + h / 2); cx.lineTo(x, y + h / 2 + 15); cx.lineTo(x + 11, y + h / 2); cx.fill();
-  coin(x - tw / 2 + 28 * k, y, 19 * k); cx.fillStyle = full ? '#fff' : '#6B3F2E'; cx.textAlign = 'left'; cx.textBaseline = 'middle'; cx.fillText(t, x - tw / 2 + 54 * k, y + 3);
+  const full = u.cash >= M.tillMax(u), r = fs(25, 13) * (hot ? 1.18 : 1);
+  cx.fillStyle = full ? '#C92F45' : '#fff'; cx.strokeStyle = full ? '#fff' : '#E8B98C'; cx.lineWidth = 4; cx.beginPath(); cx.moveTo(x - 10, y + r - 3); cx.lineTo(x, y + r + 13); cx.lineTo(x + 10, y + r - 3); cx.fill();
+  cx.beginPath(); cx.arc(x, y, r, 0, 7); cx.fill(); cx.stroke(); coin(x, y, r * .66);
 }
+/** Số xu bay lên ở mỗi tiệm vừa thu. */
+export const pops = got => got.forEach(([i, n]) => { const q = D.SLOTS[i]; S.fx.push({ x: q.x, y: TOPY(q), text: '+' + M.fmt(n), kind: 'coin', t: 0 }); });
 /** Mũi tên hướng dẫn: chỉ xuống đúng chỗ, hoặc nằm ở mép màn hình chỉ về phía đó. */
 function arrow() {
   if (!hint || S.room) return; const f = S.s.floors[S.s.floor], i = hint === 'cash' ? f.units.findIndex(u => u?.cash > 0) : hint === 'empty' ? f.units.indexOf(null) : f.units.findIndex(Boolean); if (i < 0) return;
@@ -269,7 +271,7 @@ function drawRoom(s, f, view2) {
   // bảng tên nhân viên, thanh phục vụ, bong bóng tiền
   const half = W / 2 / cam.z; for (const a of S.room.crew) { const z = fs(17), m = a.title.length * z * .29 + z; pill(a.title, clamp(a.x, Math.max(0, cam.x - half) + m, Math.min(rw, cam.x + half) - m), a.y - (a.hat === 'chef' || a.hat === 'party' ? 262 : a.hat ? 236 : 218) * M.roomDepth(a.y), '#fff', '#FFF1D0', '#6B3F2E', z); }
   if (q.length && !q[0].path.length) { const p = clamp(w.serve[i] / M.serveTime(u, s.floor), 0, 1), [x, y] = [R.queue(0)[0], R.queue(0)[1] + 14]; cx.fillStyle = 'rgba(255,255,255,.92)'; rr(x - 80, y, 160, 18, 9); cx.fill(); cx.fillStyle = '#2FB98A'; rr(x - 76, y + 4, Math.max(10, 152 * p), 10, 5); cx.fill(); }
-  if (u.cash > 0) cashBubble(u, R.till[0], R.till[1] - 192 + bob(3, 4), press?.[0] === 'cash');
+  if (ready(u)) cashBubble(u, R.till[0], R.till[1] - 192 + bob(3, 4), press?.[0] === 'cash');
   if (press?.[0] === 'out') { cx.fillStyle = 'rgba(255,255,255,.4)'; rr(330, 1136, 240, 74, 20); cx.fill(); }
   pill('Ra sảnh', 450, 1174, '#D0607F', '#C24F70', '#fff', fs(24, 12));
   floats();

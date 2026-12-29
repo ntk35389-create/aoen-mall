@@ -66,25 +66,23 @@ function grabEnd() {
 }
 
 // ---------- màn chính ----------
-const COACH = ['Chạm vào một tiệm để vào xem bên trong.', 'Chạm bong bóng tiền phía trên tiệm để thu tiền.', 'Tiệm đang kéo cửa cuốn thì chạm vào để khai trương.', 'Bấm thẻ sao ở trên để xem mục tiêu của tầng.', 'Tầng này đủ 2 sao rồi! Bấm Xây dựng để xây tầng 2.'];
+const COACH = ['Chạm vào một tiệm để vào xem bên trong.', 'Chạm một đồng xu trên tiệm là thu tiền cả tầng.', 'Tiệm đang kéo cửa cuốn thì chạm vào để khai trương.', 'Bấm thẻ sao ở trên để xem mục tiêu của tầng.', 'Tầng này đủ 2 sao rồi! Bấm Xây dựng để xây tầng 2.'];
 const AT = ['shop', 'cash', 'empty', 'stars', 'build']; // mỗi lời nhắc chỉ vào đúng một chỗ
 export function coachDone(i) { if (S.s && S.s.coach === i) { S.s.coach++; hud(true); } }
 function hud(force) {
   const s = S.s, el = $('#hud'); if (!s || el.hidden || (down && !force)) return;
   if (S.room) { W.point(null); return roomHud(s, el); }
-  const f = s.floors[s.floor], e = s.event && D.EVENTS.find(x => x.id === s.event.id), coach = s.coach < COACH.length && (s.coach !== 4 || M.floorStars(0) >= D.STARS_NEXT) && f.state === 'open' && !e && !paused, at = coach && AT[s.coach], till = M.cashOn(s.floor); W.point(s.coach < 3 && coach && !view ? at : null);
+  const f = s.floors[s.floor], e = s.event && D.EVENTS.find(x => x.id === s.event.id), coach = s.coach < COACH.length && (s.coach !== 4 || M.floorStars(0) >= D.STARS_NEXT) && f.state === 'open' && !e && !paused, at = coach && AT[s.coach]; W.point(s.coach < 3 && coach && !view ? at : null);
   const tab = (a, i, t) => `<button data-a="${a}" class="${view === a || (a === 'build' && view === 'floors') ? 'on' : ''} ${at === a ? 'hint' : ''}"><img src="${pic(i)}" alt=""><span class="tag">${t}</span></button>`;
-  const h = `<div class="top"><button class="me" data-a="settings" aria-label="Cài đặt"><i style="background-image:url(${pic('mgr' + s.mgr)})"></i></button>
-  <div class="pill">${C}${fmt(s.money)}</div><button class="gear" data-a="settings" aria-label="Cài đặt">${COG}</button></div>
+  const h = `<div class="top"><button class="me" data-a="settings" aria-label="Cài đặt"><i style="background-image:url(${pic('mgr' + s.mgr)})"></i>${COG}</button>
+  <div class="pill">${C}${fmt(s.money)}</div></div>
   ${goalCard(s, f, at === 'stars')}
   <button class="side a" style="left:4px;top:calc(var(--st) + 100px)" data-a="ad"><img src="${pic('i_ads')}" alt=""><span class="tag">${s.ad > 0 ? `x2 khách ${Math.ceil(s.ad)}s` : s.adCd > 0 ? `Chờ ${Math.ceil(s.adCd)}s` : 'Quảng cáo'}</span></button>
   ${coach ? `<div class="coach"><span>${COACH[s.coach]}</span><button data-a="coach">Bỏ qua</button></div>` : ''}
   ${pauseBtn()}
-  ${till > 0 && f.state === 'open' ? `<button class="btn all" data-a="all">Thu hết ${cost(till)}</button>` : ''}
   ${fixBtn(e)}
   ${f.state === 'none' ? lot(s.floor) : f.state === 'build' ? progress(s.floor, f) : ''}
-  <button class="side lift" data-a="lift"><img src="${pic('i_lift')}" alt=""><span class="tag">Thang máy</span></button>
-  <nav class="menu">${tab('build', 'i_build', 'Xây dựng')}${tab('staff', 'i_staff', 'Nhân viên')}${tab('shops', 'i_shop', 'Cửa hàng')}</nav>`;
+  <nav class="menu">${tab('build', 'i_build', 'Xây dựng')}${tab('staff', 'i_staff', 'Nhân viên')}${tab('shops', 'i_shop', 'Cửa hàng')}${tab('lift', 'i_lift', 'Thang máy')}</nav>`;
   if (h !== lastHud) { lastHud = h; el.innerHTML = h; }
 }
 const pauseBtn = () => `<button class="gear pause ${paused ? 'on' : ''}" data-a="pause" aria-label="${paused ? 'Chơi tiếp' : 'Tạm dừng'}"><svg viewBox="0 0 24 24" aria-hidden="true">${paused ? '<path d="M8 5l11 7-11 7z" fill="currentColor" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>' : '<path d="M8.5 6v12M15.5 6v12" stroke="currentColor" stroke-width="4" stroke-linecap="round"/>'}</svg></button>${paused ? '<button class="card stop" data-a="pause"><h2>Đang tạm dừng</h2><span class="btn">Chơi tiếp</span></button>' : ''}`;
@@ -95,7 +93,7 @@ function goalCard(s, f, hint) {
   const next = f.state !== 'open' ? (f.state === 'build' ? 'Đang thi công' : 'Chưa xây') : g ? `${g.text} · ${g.v}/${g.goal}` : 'Đã đủ 3 sao';
   return `<button class="goal ${hint ? 'hint' : ''}" data-a="stars"><span class="tnum">${T(s.floor)}</span><span class="m">${starRow(n)}<small>${next}</small></span><span aria-hidden="true">›</span></button>`;
 }
-const fixBtn = e => e ? `<button class="alert" data-a="solve">🔧 ${e.short} Chạm để sửa</button>` : '';
+const fixBtn = e => e ? `<button class="side alert" data-a="solve" aria-label="${e.short} Chạm để sửa"><i aria-hidden="true">🔧</i><span class="tag">Sửa</span></button>` : '';
 const COG = '<svg viewBox="0 0 40 40" aria-hidden="true"><g fill="#C9B8A8">' + [0, 45, 90, 135].map(a => `<rect x="16" y="4" width="8" height="32" rx="3" transform="rotate(${a} 20 20)"/>`).join('') + '<circle cx="20" cy="20" r="11.5"/></g><circle cx="20" cy="20" r="5" fill="#FFF8EC"/></svg>';
 const DOOR = '<svg viewBox="0 0 34 34" aria-hidden="true"><path d="M8 5h13a2 2 0 012 2v20a2 2 0 01-2 2H8z" fill="#FAD3DB" stroke="#B8506C" stroke-width="2.6"/><path d="M31 17H17m6-6l-6 6 6 6" fill="none" stroke="#E8475A" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 /** Thanh nút khi đang ở trong một tiệm. */
@@ -107,7 +105,7 @@ function roomHud(s, el) {
   <div class="sub"><div class="pill">👥 ${M.inside(s.floor, i)} khách</div><div class="pill">🧾 ${u.served} đã mua</div><div class="pill">${C}${fmt(u.today)} đã bán</div></div>
   ${pauseBtn()}${s.coach === 1 && u.cash ? '<div class="coach"><span>Bấm nút Thu ở dưới để lấy tiền trong két.</span><button data-a="coach">Bỏ qua</button></div>' : ''}
   ${fixBtn(s.event && D.EVENTS.find(x => x.id === s.event.id))}
-  <nav class="menu">${tab('out', `<span class="ic">${DOOR}</span>`, 'Ra sảnh')}${tab('collect', im('i_report'), u.cash ? `Thu ${fmt(u.cash)}` : 'Két trống')}${tab('upgrades', im('i_build'), 'Nâng cấp')}${tab('crew', im('i_staff'), `Nhân viên ${u.crew}/3`, u.crew < 3 && s.money >= M.crewCost(u) ? '<span class="dot">+</span>' : '')}</nav>`;
+  <nav class="menu">${tab('out', `<span class="ic">${DOOR}</span>`, 'Ra sảnh')}${tab('collect', im('i_report'), 'Thu tiền')}${tab('upgrades', im('i_build'), 'Nâng cấp')}${tab('crew', im('i_staff'), `Nhân viên ${u.crew}/3`, u.crew < 3 && s.money >= M.crewCost(u) ? '<span class="dot">+</span>' : '')}</nav>`;
   if (h !== lastHud) { lastHud = h; el.innerHTML = h; }
 }
 function lot(i) { const w = M.floorLock(i); return `<div class="card"><h2>Tầng ${i + 1} đang bỏ trống</h2>${w ? `<p class="mut">${w}</p>${btn('build', 'Xem cách mở tầng')}` : btn('buildAt', `Xây tầng ${i + 1}`, '', `data-i="${i}"`)}</div>`; }
@@ -169,10 +167,10 @@ const VIEWS = {
     return sheet('Cài đặt', `${sw('sound', 'Âm thanh', 'Nhạc bạn đang nghe vẫn phát tiếp')}${sw('calm', 'Giảm chuyển động', 'Bớt trượt, lắc và nhún trên màn hình')}
     <div class="row wrap"><span class="m"><b>Cỡ chữ</b></span><div class="tabs">${TEXT.map(([v, t]) => `<button class="${(s.text || 0) === v ? 'on' : ''}" data-a="text" data-v="${v}" aria-pressed="${(s.text || 0) === v}">${t}</button>`).join('')}</div></div>
     <button class="row" data-a="help"><span class="m"><b>Cách chơi</b><small>Xem lại các thao tác và mục tiêu</small></span><span class="n" aria-hidden="true">›</span></button>
-    <div class="row"><span class="m"><b>Thêm vào màn hình chính</b><small>Trong Safari, bấm Chia sẻ rồi chọn “Thêm vào MH chính”.</small></span></div>${btn('ask', 'Chơi lại từ đầu', 'w d')}<p class="c mut">Chi nhánh ${s.branch} · ${M.city()}. Bản thử 0.6. Game tự lưu trên máy này.</p>`) + (arg.sure ? ask('Xoá toàn bộ tiến trình?', `Bạn sẽ mất ${esc(s.name)} với ${M.totalStars()} sao. Không lấy lại được.`, 'Xoá', 'wipe') : '');
+    <div class="row"><span class="m"><b>Thêm vào màn hình chính</b><small>Trong Safari, bấm Chia sẻ rồi chọn “Thêm vào MH chính”.</small></span></div>${btn('ask', 'Chơi lại từ đầu', 'w d')}<p class="c mut">Chi nhánh ${s.branch} · ${M.city()}. Bản thử 0.7. Game tự lưu trên máy này.</p>`) + (arg.sure ? ask('Xoá toàn bộ tiến trình?', `Bạn sẽ mất ${esc(s.name)} với ${M.totalStars()} sao. Không lấy lại được.`, 'Xoá', 'wipe') : '');
   },
   help() {
-    const l = [['i_shop', 'Thu tiền', 'Khách tự vào mua. Chạm bong bóng tiền, hoặc bấm Thu hết.'], ['i_build', 'Mở và nâng tiệm', 'Chạm tiệm đang kéo cửa cuốn để khai trương. Vào trong tiệm để nâng cấp.'], ['i_mall', 'Lấy sao', 'Mỗi tầng có 3 sao. Đủ 2 sao thì xây tầng tiếp. Đủ 15 sao thì mở chi nhánh mới.'], ['i_staff', 'Thuê người', 'Đỡ phải tự làm. Mèo thu ngân gom tiền cho cả tầng.'], ['i_lift', 'Đi lại', 'Kéo để đi quanh tầng, chụm hai ngón hoặc chạm đúp để phóng. Đổi tầng bằng thang máy.']];
+    const l = [['i_shop', 'Thu tiền', 'Khách tự vào mua. Chạm một đồng xu trên tiệm là thu hết cả tầng.'], ['i_build', 'Mở và nâng tiệm', 'Chạm tiệm đang kéo cửa cuốn để khai trương. Vào trong tiệm để nâng cấp.'], ['i_mall', 'Lấy sao', 'Mỗi tầng có 3 sao. Đủ 2 sao thì xây tầng tiếp. Đủ 15 sao thì mở chi nhánh mới.'], ['i_staff', 'Thuê người', 'Đỡ phải tự làm. Mèo thu ngân gom tiền cho cả tầng.'], ['i_lift', 'Đi lại', 'Kéo để đi quanh tầng, chụm hai ngón hoặc chạm đúp để phóng. Đổi tầng bằng thang máy.']];
     return sheet('Cách chơi', l.map(([i, t, d]) => `<div class="row"><img src="${pic(i)}" alt=""><div class="m"><b>${t}</b><small>${d}</small></div></div>`).join('') + '<p class="c mut">Khi mở bảng hoặc bấm nút tạm dừng, mall đứng yên chờ bạn.</p>', { back: true, foot: btn('recoach', 'Chỉ lại từng bước') });
   },
 };
@@ -202,7 +200,6 @@ export async function goOut() {
 function act(r, good) { if (!r.ok) { play('bad'); toast(r.msg); return false; } play(good || 'good'); return true; }
 const A = {
   close, home() { close(); W.home(); }, out() { goOut(); }, upgrades(d) { open('shop', { i: +d.i }); }, crew(d) { open('crew', { i: +d.i }); }, hireCrew() { const u = S.s.floors[S.s.floor].units[arg.i], t = D.ROOMS[u.id].crew[u.crew]?.title; if (act(M.hireCrew(S.s.floor, arg.i))) toast(`${t} bắt đầu làm việc!`); }, shopTab(d) { arg.t = d.t; arg.id = null; }, coach() { S.s.coach = COACH.length; toast('Đã tắt chỉ dẫn. Xem lại ở Cài đặt, mục Cách chơi.'); }, recoach() { S.s.coach = 0; close(); }, help() { open('help', { from: 'settings' }); }, pause() { paused = !paused; }, grab() { big = !big; $('#panel .sheet').classList.toggle('big', big); lastHtml = ''; },
-  all() { const n = M.collectAll(S.s.floor); if (n) { play('coin'); coachDone(1); toast(`Đã thu ${fmt(n)} xu`); } },
   lift() { open('lift'); }, goto(d) { ride(+d.i); }, settings() { open('settings'); }, shops() { open('shops'); }, staff() { open('staff'); }, staffFloor(d) { arg.f = +d.i; }, stars(d) { coachDone(3); open('stars', d.f ? { f: +d.f } : {}); }, upNext(d) { open('shop', { i: +d.i }); }, askBranch() { arg.sure = true; },
   branch() { if (M.newBranch().ok) { close(true); queue.length = 0; W.home(); play('good'); toast(`Chào mừng đến ${M.city()}! Chi nhánh ${S.s.branch} khai trương.`); M.save(); } },
   build() { open('floors'); },
@@ -242,7 +239,9 @@ export function bind() {
 }
 export function onWorldTap(kind, i) {
   if (paused) { paused = false; }
-  if (kind === 'cash') { if (M.collect(S.s.floor, i)) { play('coin'); coachDone(1); } }
+  if (kind === 'cash') { // trong sảnh, chạm một đồng xu là thu hết cả tầng
+    const got = S.room ? [] : S.s.floors[S.s.floor].units.map((u, k) => [k, M.collect(S.s.floor, k)]).filter(g => g[1]); W.pops(got);
+    if (S.room ? M.collect(S.s.floor, i) : got.length) { play('coin'); coachDone(1); } }
   else if (kind === 'shop') return visit(i); else if (kind === 'out') return goOut(); else if (kind === 'crew') { play('tap'); open('crew', { i: S.room.unit }); }
   else if (kind === 'empty') { play('tap'); open('open', { i }); }
   else if (kind === 'lift') { play('tap'); open('lift'); }
@@ -255,7 +254,7 @@ export function notify(type, data) {
   if (type === 'star') { play('good'); const { floor: fl, n } = data; queue.push({ img: 'i_mall', t: `Tầng ${fl + 1} được ${n} sao!`, d: M.totalStars() >= M.MAX_STARS ? 'Đủ sao cả mall. Bấm thẻ sao để mở chi nhánh mới.' : n === 1 ? `Mở đủ ${D.UNITS} tiệm để được sao thứ hai.` : n === 2 ? (fl + 1 < D.FLOORS.length ? `Giờ xây được tầng ${fl + 2}.` : 'Nâng cấp mọi tiệm để được sao thứ ba.') : 'Tầng này đã đủ sao.' }); }
   else if (type === 'floor') { play('good'); queue.push({ img: 'g_' + D.THEMES[s.floors[data].theme].shops[0].id, t: `Tầng ${data + 1} khánh thành!`, d: `${D.UNITS} mặt bằng đang chờ bạn khai trương.`, go: data }); }
   else if (type === 'away') queue.push({ img: 'i_gift', t: 'Mừng bạn quay lại!', d: `Lúc bạn đi vắng, các tiệm kiếm được ${fmt(data)} xu.` });
-  else if (type === 'event') { play('bad'); toast('Có chuyện ngoài sảnh! Chạm nút đỏ để sửa và nhận thưởng.'); }
+  else if (type === 'event') play('bad');
 }
 function banner(q) {
   const b = $('#banner'), off = () => { clearTimeout(bannerT); bannerT = null; b.classList.remove('on'); b.inert = true; }; b.inert = false;
