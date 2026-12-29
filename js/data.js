@@ -1,4 +1,4 @@
-// Dữ liệu tĩnh của game: kích thước tầng, tiệm, nhân viên, sự cố, nhiệm vụ.
+// Dữ liệu tĩnh của game: kích thước tầng, tiệm, nhân viên, sự cố.
 export const WORLD = { w: 3800, h: 2960 };
 export const ROOM = { w: 900, h: 1200 };     // bên trong một tiệm
 // Toà nhà nhìn chéo: hai dãy tiệm liền vách toả ra từ góc trong cùng, ở giữa là thang máy kính và màn hình lớn.
@@ -23,81 +23,61 @@ export const entryOn = fl => fl ? ENTRY.slice(0, 3) : ENTRY;
 
 // Số radian của chu kỳ bước cho mỗi đơn vị cơ thể đi được. Một chu kỳ (hai bước) dài khoảng 161 đơn vị, đo từ độ sải chân trong rig.js.
 export const STEP = .039;
-export const HOUR = 12;            // số giây thật cho 1 giờ trong game
-export const OPEN_H = 8, CLOSE_H = 22;
-export const SHIFTS = [
-  { name: 'Sáng', from: 8, to: 13 },
-  { name: 'Chiều', from: 13, to: 18 },
-  { name: 'Tối', from: 18, to: 22 },
-];
+export const CITIES = ['Hà Nội', 'Đà Nẵng', 'Sài Gòn', 'Đà Lạt', 'Hải Phòng', 'Nha Trang', 'Cần Thơ', 'Huế']; // mỗi chi nhánh một thành phố
+export const START_MONEY = 6000;
 
-const S = (id, name, cost, rate, lv) => ({ id, name, cost, rate, lv });
+const S = (id, name, cost, rate) => ({ id, name, cost, rate });
 // rate: doanh thu ước tính mỗi giờ trong game
 export const THEMES = {
   market: { name: 'Chợ tươi', perk: 'Giá mở tiệm rẻ nhất', shops: [
-    S('apple', 'Trái cây', 3000, 260, 1), S('donut', 'Bánh ngọt', 4500, 320, 1), S('coffee', 'Cà phê', 6000, 370, 1),
-    S('flower', 'Tiệm hoa', 7500, 410, 2), S('fish', 'Hải sản', 9500, 480, 3), S('toy', 'Đồ chơi', 12000, 560, 4)] },
-  food: { name: 'Ẩm thực', perk: '+15% khách buổi tối', shops: [
-    S('tea', 'Trà sữa', 8500, 420, 1), S('icecream', 'Kem tươi', 7000, 390, 1), S('noodle', 'Mì cay', 12000, 560, 2),
-    S('juice', 'Nước ép', 14000, 610, 3), S('pizza', 'Pizza', 18000, 720, 4), S('sushi', 'Sushi', 24000, 880, 5)] },
+    S('apple', 'Trái cây', 3000, 260), S('donut', 'Bánh ngọt', 4500, 320), S('coffee', 'Cà phê', 6000, 370),
+    S('flower', 'Tiệm hoa', 7500, 410), S('fish', 'Hải sản', 9500, 480), S('toy', 'Đồ chơi', 12000, 560)] },
+  food: { name: 'Ẩm thực', perk: 'Đông khách hơn 10%', shops: [
+    S('tea', 'Trà sữa', 8500, 420), S('icecream', 'Kem tươi', 7000, 390), S('noodle', 'Mì cay', 12000, 560),
+    S('juice', 'Nước ép', 14000, 610), S('pizza', 'Pizza', 18000, 720), S('sushi', 'Sushi', 24000, 880)] },
   fashion: { name: 'Thời trang', perk: 'Đơn hàng giá trị cao', shops: [
-    S('hat', 'Tiệm mũ', 9000, 440, 1), S('sneaker', 'Giày thể thao', 13000, 580, 2), S('book', 'Nhà sách', 11000, 520, 2),
-    S('lipstick', 'Mỹ phẩm', 17000, 690, 3), S('dress', 'Váy đầm', 22000, 830, 4), S('camera', 'Máy ảnh', 30000, 1020, 6)] },
+    S('hat', 'Tiệm mũ', 9000, 440), S('sneaker', 'Giày thể thao', 13000, 580), S('book', 'Nhà sách', 11000, 520),
+    S('lipstick', 'Mỹ phẩm', 17000, 690), S('dress', 'Váy đầm', 22000, 830), S('camera', 'Máy ảnh', 30000, 1020)] },
   fun: { name: 'Giải trí', perk: 'Khách vui, dễ mua thêm', shops: [
-    S('claw', 'Gắp thú', 10000, 470, 1), S('arcade', 'Game thùng', 15000, 630, 2), S('guitar', 'Nhạc cụ', 18000, 700, 3),
-    S('mic', 'Karaoke', 23000, 850, 4), S('bowling', 'Bowling', 29000, 990, 5), S('cinema', 'Rạp phim', 40000, 1280, 7)] },
+    S('claw', 'Gắp thú', 10000, 470), S('arcade', 'Game thùng', 15000, 630), S('guitar', 'Nhạc cụ', 18000, 700),
+    S('mic', 'Karaoke', 23000, 850), S('bowling', 'Bowling', 29000, 990), S('cinema', 'Rạp phim', 40000, 1280)] },
 };
 export const SHOP = {};
 for (const [t, th] of Object.entries(THEMES)) for (const s of th.shops) SHOP[s.id] = { ...s, theme: t };
 
 export const FLOORS = [
-  { cost: 0, time: 0, lv: 1 },
-  { cost: 24000, time: 60, lv: 2 },
-  { cost: 45000, time: 90, lv: 3 },
-  { cost: 90000, time: 120, lv: 5 },
-  { cost: 160000, time: 180, lv: 7 },
+  { cost: 0, time: 0 },
+  { cost: 24000, time: 20 },
+  { cost: 45000, time: 30 },
+  { cost: 90000, time: 45 },
+  { cost: 160000, time: 60 },
 ];
+// sao của một tầng: mở đủ số tiệm này được 1 sao, mở kín tầng được 2 sao, nâng cấp mọi tiệm được 3 sao
+export const STAR_SHOPS = 5, STARS_NEXT = 2;
 
 export const UPGRADES = [
   { id: 'machine', name: 'Máy móc', desc: 'Phục vụ nhanh hơn 20%', cost: 2100, icon: 'i_build' },
   { id: 'seats', name: 'Chỗ xếp hàng', desc: 'Thêm 1 khách chờ được', cost: 1400, icon: 'i_shop' },
   { id: 'till', name: 'Quầy thu ngân', desc: 'Két chứa thêm 60% tiền', cost: 1800, icon: 'i_report' },
-  { id: 'decor', name: 'Trang trí', desc: 'Giá bán +8%, khách vui hơn', cost: 1900, icon: 'i_gift' },
+  { id: 'decor', name: 'Trang trí', desc: 'Giá bán +8%', cost: 1900, icon: 'i_gift' },
 ];
 export const UP_MAX = 5;
 
+// Người làm cho cả tầng: mỗi tầng thuê mỗi việc một mèo, trả tiền một lần. Tầng càng cao thuê càng đắt.
 export const ROLES = {
-  barista: { name: 'Pha chế', job: 'Bán hàng', perk: 'Các tiệm trên tầng phục vụ nhanh hơn' },
-  cashier: { name: 'Thu ngân', job: 'Thu tiền', perk: 'Tự gom tiền trong két cho cả tầng' },
-  baker: { name: 'Thợ bánh', job: 'Làm bánh', perk: 'Giá bán trên tầng cao hơn' },
-  guard: { name: 'Bảo vệ', job: 'Tuần tra', perk: 'Ít sự cố hơn' },
-  cleaner: { name: 'Lao công', job: 'Dọn sảnh', perk: 'Khách hài lòng hơn' },
-  tech: { name: 'Kỹ thuật', job: 'Bảo trì', perk: 'Sửa sự cố rẻ, xây nhanh hơn 20%' },
+  cashier: { name: 'Thu ngân', perk: 'Tự gom tiền trong két cho cả tầng', cost: 6000, face: 1, cat: 0 },
+  barista: { name: 'Pha chế', perk: 'Cả tầng phục vụ nhanh hơn 30%', cost: 9000, face: 0, cat: 1 },
+  baker: { name: 'Thợ bánh', perk: 'Cả tầng bán giá cao hơn 12%', cost: 12000, face: 5, cat: 6 },
 };
-// face: ảnh chân dung; cat: hình đi lại trong tầng
-export const FACES = [
-  { face: 0, cat: 1, role: 'barista' }, { face: 1, cat: 0, role: 'cashier' }, { face: 2, cat: 3, role: 'guard' },
-  { face: 3, cat: 2, role: 'cleaner' }, { face: 4, cat: 5, role: 'tech' }, { face: 5, cat: 6, role: 'baker' }, { face: 6, cat: 6, role: 'barista' },
-];
 export const NAMES = ['Mai', 'Hoa', 'Hùng', 'Lan', 'Tú', 'Đức', 'Nhi', 'Bông', 'Mướp', 'Miu', 'Sữa', 'Cam', 'Mun', 'Vàng', 'Bơ', 'Đậu', 'Mít', 'Kẹo', 'Bún', 'Na'];
-export const QUOTES = [
-  'Mình làm quen tay rồi, đông mấy cũng cân được!', 'Cho mình một chỗ nắng là làm cả ngày.', 'Mình ít ngủ gật lắm, thật đấy.',
-  'Khách cười là mình vui.', 'Mình học việc nhanh, trả lương bằng cá cũng được.', 'Đi làm đúng giờ, chỉ trễ khi có mưa.',
-];
 
+// Chuyện bất ngờ: chạm vào để giải quyết và được thưởng xu; bỏ qua cũng không sao.
 export const EVENTS = [
-  { id: 'lift', title: 'Thang máy bị kẹt!', short: 'Thang máy kẹt!', img: 'stuck', text: 'Có 1 khách mắc giữa hai tầng. Bạn xử lý sao?', tech: 'sửa', cost: 2500, hit: 8 },
-  { id: 'power', title: 'Đèn chập chờn!', short: 'Đèn chập chờn!', img: 'i_build', text: 'Một dãy tiệm mất điện, khách đang ngơ ngác.', tech: 'thay cầu dao', cost: 1800, hit: 6 },
-  { id: 'spill', title: 'Đổ trà sữa!', short: 'Sàn bị đổ nước!', img: 'cat7', text: 'Trân châu lăn khắp sảnh, coi chừng trượt chân.', tech: 'dọn giúp', cost: 1200, hit: 5 },
+  { id: 'lift', short: 'Thang máy kẹt!', done: 'Thang máy chạy lại rồi' },
+  { id: 'power', short: 'Đèn chập chờn!', done: 'Đèn sáng lại rồi' },
+  { id: 'spill', short: 'Sàn bị đổ nước!', done: 'Sàn sạch bóng rồi' },
 ];
-
-export const MISSIONS = [
-  { id: 'shops', icon: 'i_shop', text: n => `Mở ${n} cửa hàng`, steps: [3, 5, 8, 12, 16, 22, 30], coin: 1500, value: s => s.stats.shops },
-  { id: 'serve', icon: 'i_staff', text: n => `Phục vụ ${n} khách`, steps: [20, 60, 150, 300, 600, 1200, 2500], coin: 1200, value: s => s.stats.served },
-  { id: 'floors', icon: 'i_mall', text: n => `Xây đến tầng ${n}`, steps: [2, 3, 4, 5], coin: 4000, value: s => s.floors.filter(f => f.state === 'open').length },
-  { id: 'hire', icon: 'i_staff', text: n => `Tuyển ${n} nhân viên`, steps: [1, 3, 5, 8, 12], coin: 1500, value: s => s.stats.hired },
-  { id: 'upg', icon: 'i_build', text: n => `Nâng cấp tiệm ${n} lần`, steps: [2, 6, 15, 30, 60, 100], coin: 1400, value: s => s.stats.upgrades },
-];
+export const EVENT_STAY = 40; // giây
 
 // Đồ trang trí trên sàn. y là chân đế; flip: lật ngang. on: 0 chỉ có ở tầng trệt (đài phun nước), 1 chỉ có ở tầng trên (giếng trời).
 const both = (k, x, y, w, o = {}) => [{ k, ...at(x, y), w, ...o }, { k, ...at(-x, y), w, ...o, flip: !o.flip }];
@@ -128,10 +108,7 @@ export const GOOD = {
 export const EAT = new Set(['apple', 'donut', 'coffee', 'fish', 'tea', 'icecream', 'juice', 'pizza', 'popcorn']);
 
 // Trang phục và việc nhân viên làm khi dừng lại
-export const GEAR = {
-  barista: { hat: 'visor', act: 'serve' }, cashier: { hat: 'visor', act: 'wave' }, baker: { hat: 'chef', act: 'serve' },
-  guard: { hat: 'cap', act: 'look' }, cleaner: { tool: 'broom', act: 'sweep' }, tech: { hat: 'helmet', tool: 'wrench', act: 'fix' },
-};
+export const GEAR = { barista: { hat: 'visor', act: 'serve' }, cashier: { hat: 'visor', act: 'wave' }, baker: { hat: 'chef', act: 'serve' } };
 
 // ---------- bên trong tiệm ----------
 // Mỗi tiệm: màu chủ đạo (tạp dề, mặt tiền), quầy nằm bên trái (0) hay phải (1), có bàn ngồi ăn tại chỗ không,

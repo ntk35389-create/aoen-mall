@@ -1,8 +1,8 @@
-// Dựng toà nhà: sàn, hai dãy tiệm liền vách, cửa cuốn, các tầng lan can kính phía trên, giếng trời.
+// Dựng toà nhà: sàn, hai dãy tiệm liền vách, cửa cuốn, các tầng lan can kính chồng lên phía trên, giếng trời.
 // Tường chéo được vẽ như tường phẳng rồi nghiêng đi, nên mọi thứ khít nhau từng điểm ảnh.
 import * as D from './data.js';
 const { cx: CX, yb: YB, flat: FL, sx: SX, sy: SY, n: N, front: FR, fw: FW, h: SH } = D.MALL;
-const LEN = SX * N, TIER = 292, OPEN = 252; // chiều dài một dãy, chiều cao một tầng phía trên, chiều cao cửa tiệm
+const LEN = SX * N, TIER = 292, OPEN = 252, UPS = 6; // chiều dài một dãy, chiều cao một tầng phía trên, chiều cao cửa tiệm
 export const mix = (a, b, k) => { const p = s => [1, 3, 5].map(i => parseInt(s.slice(i, i + 2), 16)), [A, B] = [p(a), p(b)]; return '#' + A.map((v, i) => Math.round(v + (B[i] - v) * k).toString(16).padStart(2, '0')).join(''); };
 const box = (x, X, Y, w, h, col) => { x.fillStyle = col; x.fillRect(X, Y, w, h); };
 const rnd = (x, X, Y, w, h, r, col) => { x.fillStyle = col; x.beginPath(); x.roundRect(X, Y, w, h, r); x.fill(); };
@@ -99,7 +99,6 @@ function tier(x, L, h, units, lit, img, tone) {
   for (let X = 0; X < L; X += 80) { x.fillStyle = 'rgba(255,255,255,.36)'; poly(x, [[X + 18, -h - 136], [X + 34, -h - 136], [X + 16, -h - 52], [X + 2, -h - 52]]); x.fill(); box(x, X - 1.5, -h - 138, 4, 88, 'rgba(255,255,255,.95)'); }
   box(x, 0, -h - 146, L, 10, '#E8B98C'); box(x, 0, -h - 146, L, 3.4, '#FBE3C4');
 }
-function cornice(x, L, h, tone) { x.fillStyle = grad(x, -h - 66, -h, '#FFFDF8', '#F3E2D4'); x.fillRect(0, -h - 66, L, 68); box(x, 0, -h - 78, L, 18, tone[2]); box(x, 0, -h - 78, L, 5, mix(tone[2], '#FFFFFF', .5)); for (let X = 40; X < L; X += 80) paw(x, X, -h - 30, 13, mix(tone[2], '#FFFFFF', .55)); }
 
 // ---------- sàn ----------
 const FLOOR = [[CX - FL, YB], [CX + FL, YB], [CX + FL + LEN, YB + SY * N], [CX + FW, YB + FR], [CX - FW, YB + FR], [CX - FL - LEN, YB + SY * N]];
@@ -109,15 +108,8 @@ function tiles(x, s, a, b, line) { x.save(); x.transform(1, .5, -1, .5, CX, YB);
 /** Vẽ toàn bộ phần tĩnh của tầng fl. floors: trạng thái các tầng, để tầng trên hiện đúng tiệm đang có. */
 export function buildFloor(c, k, fl, floors, img) {
   const f = floors[fl], tone = TONE[f.theme] || TONE.market, { w, h } = D.WORLD, x = c.getContext('2d'); c.width = w * k; c.height = h * k; x.setTransform(k, 0, 0, k, 0, 0); x.imageSmoothingQuality = 'high';
-  // bên ngoài: trời, rồi sân lát đá (tầng trệt) hoặc mây (tầng trên)
-  x.fillStyle = grad(x, 0, YB + 700, '#A9DDF2', '#DDF1F2', '#FFF1E2'); x.fillRect(0, 0, w, h);
-  const cloud = (X, Y, r, a = .75) => { x.fillStyle = `rgba(255,255,255,${a})`; for (const [p, q, z] of [[0, 0, 1], [-.95, .22, .7], [.95, .2, .75], [-1.7, .42, .45], [1.75, .42, .45]]) { x.beginPath(); x.ellipse(X + p * r, Y + q * r, r * z, r * z * .72, 0, 0, 7); x.fill(); } };
-  for (const [X, Y, r] of [[260, 330, 90], [820, 150, 70], [3480, 300, 95], [2960, 130, 66], [120, 900, 70], [3700, 860, 74]]) cloud(X, Y, r);
-  if (fl) { x.fillStyle = grad(x, YB + 700, h, '#FFF1E2', '#CFEBF2', '#B9E2F0'); x.fillRect(0, YB + 700, w, h); for (const [X, Y, r] of [[420, 2350, 120], [980, 2760, 150], [2750, 2740, 150], [3380, 2380, 130], [1900, 2850, 130]]) cloud(X, Y, r, .8); }
-  else {
-    x.save(); poly(x, [[0, YB + 740], [w, YB + 740], [w, h], [0, h]]); x.clip(); tiles(x, 62, '#E3D3CB', '#D9C7C1', 'rgba(255,255,255,.45)'); x.restore();
-    x.fillStyle = grad(x, YB + 700, YB + 900, '#FFF1E2', 'rgba(255,241,226,0)'); x.fillRect(0, YB + 690, w, 210);
-  }
+  // cả khung cảnh nằm trong AOEN: nền là sàn gạch chạy khắp, phía trên là các tầng chồng lên nhau tới hết mép
+  x.fillStyle = tone[1]; x.fillRect(0, 0, w, h); tiles(x, 80, tone[0], tone[1], 'rgba(255,255,255,.8)');
   // sàn sảnh bóng
   x.save(); poly(x, FLOOR); x.clip(); tiles(x, 80, tone[0], tone[1], 'rgba(255,255,255,.8)');
   for (const s of [-1, 1]) wall(x, s, L => { x.fillStyle = grad(x, 0, 330, 'rgba(255,255,255,.75)', 'rgba(255,255,255,0)'); x.fillRect(0, 0, L, 330); for (let i = 0; i < N * 2; i++) { x.fillStyle = grad(x, 0, 420, 'rgba(255,214,190,.34)', 'rgba(255,214,190,0)'); x.fillRect(i * SX / 2 + 34, 0, 92, 420); } x.fillStyle = grad(x, 0, 26, 'rgba(120,70,70,.3)', 'rgba(120,70,70,0)'); x.fillRect(0, 0, L, 26); });
@@ -126,13 +118,11 @@ export function buildFloor(c, k, fl, floors, img) {
   if (!fl) { x.save(); x.translate(CX, YB + 730); x.scale(1, .5); for (const [r, c2, lw] of [[400, tone[2], 16], [368, '#FFFFFF', 8], [345, tone[3], 26]]) { x.strokeStyle = c2; x.globalAlpha = .55; x.lineWidth = lw; x.beginPath(); x.arc(0, 0, r, 0, 7); x.stroke(); } x.globalAlpha = 1; x.restore(); }
   x.restore();
   if (fl) atrium(x, tone, img);
-  // tường: tiệm, rồi các tầng trên
-  const ups = Math.min(2, Math.max(1, D.FLOORS.length - 1 - fl)), idOf = (F, side, i) => F?.units[i * 2 + (side > 0 ? 1 : 0)]?.id || null;
+  // tường: tiệm, rồi các tầng trên. Dãy tiệm kéo thêm một gian ra quá mép để không hở hai bên.
+  const idOf = (F, side, i) => F?.units[i * 2 + (side > 0 ? 1 : 0)]?.id || null;
   mid(x, L => { x.fillStyle = grad(x, -SH, 0, '#FFF9F0', '#F5E4D6'); x.fillRect(0, -SH, L, SH); box(x, 0, -SH, L, 13, '#FFFDF8'); for (const X of [0, L - 40]) { box(x, X, -SH + 16, 40, SH - 16, mix(tone[3], '#FFFFFF', .25)); box(x, X + 6, -SH + 16, 6, SH - 16, 'rgba(255,255,255,.4)'); } box(x, 0, -22, L, 22, '#E9D2C2'); });
-  for (const s of [-1, 1]) for (let i = 0; i < N; i++) closed(x, s, i);
-  for (let t = 0; t < ups; t++) { const F = floors[fl + 1 + t], lit = F?.state === 'open', y = SH + t * TIER; mid(x, L => tier(x, L, y, [null], lit, img, tone)); for (const s of [-1, 1]) wall(x, s, L => tier(x, L, y, Array.from({ length: N }, (_, i) => idOf(F, s, i)), lit, img, tone)); }
-  const top = SH + ups * TIER; mid(x, L => cornice(x, L, top, tone)); for (const s of [-1, 1]) wall(x, s, L => cornice(x, L, top, tone));
-  for (const s of [-1, 1]) { const X = CX + s * (FL + LEN), Y = YB + SY * N; x.fillStyle = grad(x, Y - top, Y, '#FFF6EA', '#EBD3C3'); x.fillRect(s > 0 ? X : X - 24, Y - top - 78, 24, top + 90); } // cột cuối dãy
+  for (const s of [-1, 1]) for (let i = 0; i <= N; i++) closed(x, s, i);
+  for (let t = 0; t < UPS; t++) { const F = floors[fl + 1 + t], lit = F?.state === 'open', y = SH + t * TIER; mid(x, L => tier(x, L, y, [null], lit, img, tone)); for (const s of [-1, 1]) wall(x, s, L => tier(x, L + SX, y, Array.from({ length: N + 1 }, (_, i) => idOf(F, s, i)), lit, img, tone)); }
 }
 /** Giếng trời ở tầng trên: nhìn xuống sảnh trệt, có lan can kính bao quanh. */
 function atrium(x, tone, img) {
@@ -144,13 +134,5 @@ function atrium(x, tone, img) {
     x.strokeStyle = '#E8B98C'; x.lineWidth = 9; x.lineCap = 'round'; x.beginPath(); x.moveTo(ax, ay - 66); x.lineTo(bx, by - 66); x.stroke(); x.strokeStyle = '#FBE3C4'; x.lineWidth = 3; x.stroke(); };
   const n = VOID.length, e = VOID.map((p, i) => [p, VOID[(i + 1) % n]]); [7, 6, 0, 1, 2].forEach(i => rail(...e[i], i !== 6 && i !== 2)); [5, 3, 4].forEach(i => rail(...e[i]));
 }
-/** Tường thấp phía trước sảnh, vẽ đè lên người đứng sau nó. */
-export function parapet(x, fl) {
-  for (const s of [-1, 1]) {
-    const [ax, ay] = [CX + s * (FL + LEN + 24), YB + SY * N - 6], [bx, by] = [CX + s * FW, YB + FR]; x.fillStyle = '#EBD2C2'; poly(x, [[ax, ay], [bx, by], [bx, by + 30], [ax, ay + 30]]); x.fill();
-    x.fillStyle = fl ? 'rgba(214,240,246,.6)' : '#FFF6EA'; poly(x, [[ax, ay], [bx, by], [bx, by - 44], [ax, ay - 44]]); x.fill(); x.strokeStyle = '#EE9DB0'; x.lineWidth = 11; x.lineCap = 'round'; x.beginPath(); x.moveTo(ax, ay - 44); x.lineTo(bx, by - 44); x.stroke(); x.strokeStyle = 'rgba(255,255,255,.55)'; x.lineWidth = 3; x.stroke();
-  }
-  if (fl) { x.fillStyle = 'rgba(214,240,246,.6)'; x.fillRect(CX - FW, YB + FR - 44, FW * 2, 44); x.fillStyle = '#EBD2C2'; x.fillRect(CX - FW, YB + FR, FW * 2, 30); x.fillStyle = '#EE9DB0'; x.fillRect(CX - FW, YB + FR - 50, FW * 2, 11); }
-}
-// vật ngoài mép trước: vẽ sau cùng vì ở gần người xem nhất
+// vật ở phía trước sảnh: vẽ sau cùng vì ở gần người xem nhất
 export const FRONT = fl => fl ? [] : [['aoen', 0, 1530, 660, 1], ...[-1, 1].flatMap(s => [['planter', s * 1010, 1235, 200, -s], ['planter', s * 1340, 1070, 190, -s], ['cherry', s * 1690, 1290, 400, s], ['cherry', s * 1200, 1560, 440, -s], ['cherry', s * 660, 1790, 470, s]])].map(([k, x, y, w, d]) => ({ k, x: CX + x, y: YB + y, w, flip: d < 0 }));

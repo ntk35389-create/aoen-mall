@@ -2,7 +2,7 @@
 import * as D from './data.js';
 import * as M from './sim.js';
 import { drawCat, setImages } from './rig.js';
-import { buildFloor, shopArt, putShop, spotIn, parapet, FRONT } from './mall.js';
+import { buildFloor, shopArt, putShop, spotIn, FRONT } from './mall.js';
 const { S, clamp } = M;
 
 const img = {}, wait = new Set();
@@ -24,10 +24,10 @@ const fs = (size, min = 11.5) => Math.max(size, min / cam.z) * opt.text; // ch�
 export const cam = { x: 300, y: 600, z: .7, vx: 0, vy: 0, to: null };
 // cảnh đang xem: trong tiệm hoặc ngoài sảnh
 const dim = () => S.room ? D.ROOM : D.WORLD;
-const minZ = () => S.room ? Math.min(W / D.ROOM.w, H * .74 / D.ROOM.h) : Math.max(H * .5 / D.WORLD.h, W / D.WORLD.w);
+const minZ = () => S.room ? Math.min(W / D.ROOM.w, H * .74 / D.ROOM.h) : Math.max(H / D.WORLD.h, W / D.WORLD.w); // thu nhỏ hết cỡ vẫn chỉ thấy bên trong AOEN
 const baseZ = () => S.room ? Math.min(Math.max(W / D.ROOM.w, H * .7 / D.ROOM.h), H * .86 / D.ROOM.h) : H / 2380;
 const maxZ = () => baseZ() * 3;
-const TOP = 150, BOT = 104; // chỗ cho thanh trên và menu dưới, tính theo px màn hình
+const BOT = 104; // chỗ cho menu dưới khi ở trong tiệm, tính theo px màn hình
 
 export function init(canvas, tap) {
   setImages(img); cv = canvas; cx = cv.getContext('2d'); onTap = tap; S.cam = cam;
@@ -41,7 +41,7 @@ function resize() {
 export function home() { cam.z = baseZ(); [cam.x, cam.y] = S.room ? [450, 640] : [D.MALL.cx, D.MALL.yb - 5]; cam.vx = cam.vy = 0; cam.to = null; limit(); }
 /** Giới hạn của khung nhìn: [trái, phải, trên, dưới]. */
 function bounds() {
-  const d = dim(), hw = W / 2 / cam.z, lo = (H / 2 - (S.room ? 92 : TOP * .62)) / cam.z, hi = d.h - (H / 2 - BOT) / cam.z;
+  const d = dim(), hw = W / 2 / cam.z, lo = (H / 2 - (S.room ? 92 : 0)) / cam.z, hi = d.h - (H / 2 - (S.room ? BOT : 0)) / cam.z;
   return [...(hw * 2 >= d.w ? [d.w / 2, d.w / 2] : [hw, d.w - hw]), ...(lo > hi ? [(lo + hi) / 2, (lo + hi) / 2] : [lo, hi])];
 }
 /** Kéo quá mép thì đi chậm lại như cao su; thả tay thì bật về. */
@@ -142,8 +142,7 @@ export function draw(dt, hold) {
   cx.setTransform(dpr, 0, 0, dpr, 0, 0); cx.imageSmoothingQuality = 'high';
   const view2 = () => cx.setTransform(dpr * cam.z, 0, 0, dpr * cam.z, dpr * (W / 2 - cam.x * cam.z), dpr * (H / 2 - cam.y * cam.z));
   if (view === 'room') { drawRoom(s, f, view2); return; }
-  const [, y0] = toScreen(0, 0), [, y1] = toScreen(0, D.WORLD.h);
-  cx.fillStyle = s.floor ? '#B9E2F0' : '#DECDC6'; cx.fillRect(0, 0, W, H); cx.fillStyle = '#A9DDF2'; cx.fillRect(0, 0, W, Math.max(0, (y0 + y1) / 2));
+  cx.fillStyle = '#F6E3D6'; cx.fillRect(0, 0, W, H); // chỉ lộ ra khi kéo quá mép: cùng màu trong nhà
   view2(); cx.drawImage(floorArt(s.floor), 0, 0, D.WORLD.w, D.WORLD.h);
   if (view === 'open') { drawFloor(s, f); arrow(); } else drawRaw(s, f);
 }
@@ -151,7 +150,7 @@ export function draw(dt, hold) {
 // Phần tĩnh của tầng vẽ sẵn một lần, chỉ vẽ lại khi có tiệm hay tầng mới.
 let art = null, artKey = '';
 function floorArt(fl) {
-  const fs = S.s.floors, up = [1, 2].map(k => fs[fl + k]), ids = up.flatMap(F => F?.state === 'open' ? F.units.filter(Boolean).map(u => u.id) : []);
+  const fs = S.s.floors, up = [1, 2, 3, 4].map(k => fs[fl + k]), ids = up.flatMap(F => F?.state === 'open' ? F.units.filter(Boolean).map(u => u.id) : []);
   const ready = ids.reduce((n, id) => n + (need('w_' + id) ? 1 : 0) + (need('g_' + id) ? 1 : 0), 0);
   const key = [fl, fs[fl].theme, ready, ...up.map(F => F ? F.state + F.units.map(u => u?.id || '') : '')].join('|'); if (key === artKey) return art;
   art ||= document.createElement('canvas'); buildFloor(art, .85, fl, fs, img); artKey = key; return art;
@@ -159,7 +158,7 @@ function floorArt(fl) {
 /** Tầng chưa xây thì xám hết, đang xây thì màu lan dần từ dưới lên. */
 function drawRaw(s, f) {
   const { w, h } = D.WORLD, p = f.state === 'build' ? 1 - f.left / f.total : 0, y = h * (1 - p);
-  parapet(cx, s.floor); cx.globalCompositeOperation = 'saturation'; cx.fillStyle = '#888'; cx.fillRect(0, 0, w, y); cx.globalCompositeOperation = 'source-over'; cx.fillStyle = 'rgba(150,150,165,.3)'; cx.fillRect(0, 0, w, y);
+  cx.globalCompositeOperation = 'saturation'; cx.fillStyle = '#888'; cx.fillRect(0, 0, w, y); cx.globalCompositeOperation = 'source-over'; cx.fillStyle = 'rgba(150,150,165,.3)'; cx.fillRect(0, 0, w, y);
   if (p > 0) { cx.fillStyle = '#FFC94A'; cx.fillRect(0, y - 9, w, 18); cx.fillStyle = 'rgba(255,214,110,.35)'; cx.fillRect(0, y - 40, w, 80); }
 }
 const LED = [['led0', .74, ['MÈO ƠI,', 'ĐI AOEN', 'CHƠI ĐI!'], '#0F7F78'], ['led1', .24, ['MUA SẮM', 'THẢ GA,', 'CƯỜI CẢ NHÀ'], '#8A56B8']];
@@ -203,12 +202,8 @@ function drawFloor(s, f) {
     const p = M.staffBy(a.id); if (!p) continue; const g = D.GEAR[p.role];
     list.push([a.y, () => { person(a, { k: p.cat, x: a.x, y: a.y, dir: a.dir, ph: a.ph, back: a.back && !a.act, mode: a.act ? g.act : 'walk', hat: g.hat, tool: g.tool }); pill(p.name, a.x, a.y - (g.hat ? 174 : 154) * M.depth(a.y), '#D0607F', '#B94467', '#fff', fs(17)); }]);
   }
-  list.sort((a, b) => a[0] - b[0]).forEach(l => l[1]()); parapet(cx, s.floor);
+  list.sort((a, b) => a[0] - b[0]).forEach(l => l[1]());
   for (const p of FRONT(s.floor)) if (seen(p.x, p.y, p.w, p.w * 1.3)) sprite(p.k, p.x, p.y, p.w, p.flip);
-  if (s.hour > 17) {
-    const a = clamp((s.hour - 17) / 4, 0, 1); cx.fillStyle = `rgba(58,48,140,${a * .2})`; cx.fillRect(0, 0, D.WORLD.w, D.WORLD.h);
-    D.SLOTS.forEach((q, i) => { if (!f.units[i]) return; const [x, y] = q.door, g = cx.createRadialGradient(x, y - 60, 10, x, y - 60, 230); g.addColorStop(0, `rgba(255,220,140,${a * .34})`); g.addColorStop(1, 'rgba(255,220,140,0)'); cx.fillStyle = g; cx.fillRect(x - 230, y - 290, 460, 460); });
-  }
   f.units.forEach((u, i) => {
     const q = D.SLOTS[i]; if (!u) return; const n = M.inside(s.floor, i);
     if (n && cam.z > .27) pill(`${n} khách`, q.x + q.side * 70, q.y - 214, '#fff', '#FFF3E2', '#6B3F2E', fs(18));
@@ -277,7 +272,6 @@ function drawRoom(s, f, view2) {
   if (u.cash > 0) cashBubble(u, R.till[0], R.till[1] - 192 + bob(3, 4), press?.[0] === 'cash');
   if (press?.[0] === 'out') { cx.fillStyle = 'rgba(255,255,255,.4)'; rr(330, 1136, 240, 74, 20); cx.fill(); }
   pill('Ra sảnh', 450, 1174, '#D0607F', '#C24F70', '#fff', fs(24, 12));
-  if (s.hour > 17) { const a = clamp((s.hour - 17) / 4, 0, 1), g = cx.createRadialGradient(450, 420, 120, 450, 560, 900); g.addColorStop(0, `rgba(255,214,130,${a * .16})`); g.addColorStop(1, `rgba(50,36,120,${a * .3})`); cx.fillStyle = g; cx.fillRect(0, 0, rw, rh); }
   floats();
 }
 

@@ -1,6 +1,9 @@
-# AOEN Mall (bản thử 0.5)
+# AOEN Mall (bản thử 0.6)
 
 Game mèo quản lý trung tâm thương mại, chạy trên trình duyệt, tối ưu cho iPhone.
+
+## Lối chơi
+Mỗi tầng là một màn: thu tiền, mở và nâng tiệm, lấy sao (mở 5 tiệm, mở đủ 10 tiệm, nâng cả 10 tiệm). Đủ 2 sao thì xây tầng tiếp theo. Đủ 5 tầng 15 sao thì mở chi nhánh ở thành phố khác, bán được giá cao hơn. Không lương, không thua.
 
 ## Chơi trên máy
 ```
@@ -15,9 +18,9 @@ https://ntk35389-create.github.io/aoen-mall/
 GitHub Pages lấy thẳng từ nhánh `main`. Bật một lần ở **Settings → Pages → Deploy from a branch → main → Save**; sau đó mỗi lần đẩy code lên `main` là link tự cập nhật.
 
 ## Cấu trúc
-- `js/data.js`: giá tiền, tiệm, nhiệm vụ, hình khối toà nhà và 10 mặt bằng liền vách (`MALL`, `SLOTS`), bài trí và nhân viên riêng của từng tiệm (`ROOMS`). Chỉnh cân bằng game ở đây.
-- `js/mall.js`: dựng toà nhà nhìn chéo: mặt tiền từng tiệm, cửa cuốn khi chưa mở, các tầng lan can kính, giếng trời.
-- `js/sim.js`: mô phỏng khách, tiền, ca làm, sự cố, lưu game.
+- `js/data.js`: giá tiền, tiệm, mốc sao, nhân viên, chi nhánh, hình khối toà nhà và 10 mặt bằng liền vách (`MALL`, `SLOTS`), bài trí và nhân viên riêng của từng tiệm (`ROOMS`). Chỉnh cân bằng game ở đây.
+- `js/mall.js`: dựng toà nhà nhìn chéo: mặt tiền từng tiệm, cửa cuốn khi chưa mở, các tầng lan can kính.
+- `js/sim.js`: mô phỏng khách, tiền, sao, chi nhánh, lưu game.
 - `js/world.js`: vẽ tầng, kéo, chụm hai ngón.
 - `js/rig.js`: mèo ghép từ bộ phận rời (đầu, thân, đuôi, tay hai khúc, chân hai khúc) và các tư thế; `js/rigdata.js` chứa toạ độ khớp
 - `js/ui.js`: các bảng và nút bấm.
