@@ -9,8 +9,10 @@ npm test         # kiểm thử phần mô phỏng
 ```
 Không cần cài thư viện nào.
 
-## Đưa lên GitHub Pages
-Vào **Settings → Pages → Source: GitHub Actions**, rồi chạy lại workflow. Với repo riêng tư, GitHub Pages cần gói trả phí; gói miễn phí thì phải chuyển repo sang công khai.
+## Link chơi
+https://ntk35389-create.github.io/aoen-mall/
+
+GitHub Pages lấy thẳng từ nhánh `main`. Bật một lần ở **Settings → Pages → Deploy from a branch → main → Save**; sau đó mỗi lần đẩy code lên `main` là link tự cập nhật.
 
 ## Cấu trúc
 - `js/data.js`: giá tiền, tiệm, nhân viên, nhiệm vụ. Chỉnh cân bằng game ở đây.
