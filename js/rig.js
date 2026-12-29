@@ -1,19 +1,38 @@
 // Mèo ghép từ bộ phận rời: đầu, thân, đuôi, tay (2 khúc), chân (2 khúc).
 // Đơn vị: mèo đứng cao khoảng 290. Gốc toạ độ ở mặt đất, mặt quay sang phải. Góc dương là đưa chi ra trước.
-import { RIG, PX, GOODS, GEAR } from './rigdata.js';
+import { RIG, PX, GOODS, GEAR, KIT } from './rigdata.js';
 const lerp = (a, b, t) => a + (b - a) * t, sin = Math.sin, cos = Math.cos, TAU = Math.PI * 2;
 const ARM = 1.16, HIP = 62, SEAT = 54;
 export const STRIDE = .095; // số radian bước chân cho mỗi đơn vị quãng đường, để bàn chân không bị trượt
 
 const atlas = [], dark = [];
-let goods, gear;
+let goods, gear, kit;
 export function setImages(img) {
-  goods = img.goods; gear = img.gear;
+  goods = img.goods; gear = img.gear; kit = img.kit;
   for (let i = 0; i < 8; i++) {
     const a = img['rig' + i], c = document.createElement('canvas'), x = c.getContext('2d'); c.width = a.width; c.height = a.height;
     x.drawImage(a, 0, 0); x.globalCompositeOperation = 'source-atop'; x.fillStyle = 'rgba(74,44,128,.13)'; x.fillRect(0, 0, c.width, c.height);
     atlas[i] = a; dark[i] = c;
   }
+}
+
+// Tạp dề: tô đè lên hình thân nên luôn khít với từng chú mèo.
+const aprons = new Map();
+function apron(k, col) {
+  const id = k + col; if (aprons.has(id)) return aprons.get(id);
+  const out = {}; for (const n of ['body', 'bodyb']) {
+    const [sx, sy, w, h, px, , hw] = RIG[k][n], c = document.createElement('canvas'), x = c.getContext('2d'); c.width = w; c.height = h;
+    x.drawImage(atlas[k], sx, sy, w, h, 0, 0, w, h); x.globalCompositeOperation = 'source-atop'; x.lineJoin = 'round';
+    if (n === 'body') {
+      const mx = px + hw * .22, a = hw * .62, b = hw * 1.02;
+      x.fillStyle = col; x.strokeStyle = 'rgba(60,30,70,.55)'; x.lineWidth = 3;
+      x.beginPath(); x.moveTo(mx - a, h * .3); x.lineTo(mx + a, h * .3); x.quadraticCurveTo(mx + a, h * .5, mx + b, h * .56); x.lineTo(mx + b, h * .92); x.quadraticCurveTo(mx, h * 1.0, mx - b, h * .92); x.lineTo(mx - b, h * .56); x.quadraticCurveTo(mx - a, h * .5, mx - a, h * .3); x.fill(); x.stroke();
+      x.fillStyle = 'rgba(255,255,255,.28)'; x.beginPath(); x.roundRect(mx - hw * .42, h * .62, hw * .84, h * .2, 8); x.fill(); x.stroke();
+      x.fillStyle = 'rgba(255,255,255,.18)'; x.fillRect(mx - a, h * .3, a * .5, h * .62);
+    } else { x.strokeStyle = 'rgba(60,30,70,.55)'; x.lineWidth = 15; const L = () => { x.beginPath(); x.moveTo(0, h * .6); x.quadraticCurveTo(px, h * .68, w, h * .6); x.stroke(); }; L(); x.strokeStyle = col; x.lineWidth = 10; L(); x.fillStyle = col; for (const d of [-1, 1]) { x.beginPath(); x.ellipse(px + d * 15, h * .66, 14, 9, d * .5, 0, 7); x.fill(); } }
+    out[n] = c;
+  }
+  aprons.set(id, out); return out;
 }
 
 // ---------- tư thế ----------
@@ -55,12 +74,22 @@ function pose(mode, L, t, ph, seed, o) {
   else if (mode === 'sweep') { const s = sin(t * 5); [P.n1, P.n2] = reach(L, 34 + s * 9, 20); [P.f1, P.f2] = reach(L, 14 + s * 9, 6); P.lean = .1 + s * .05; P.tool = s * .42; P.ln1 = .16; P.lf1 = -.16; P.hip = leg(L, .16, 0); }
   else if (mode === 'fix') { const s = sin(t * 8); [P.n1, P.n2] = reach(L, 40, -8 + s * 12); P.tool = .5 + s * .5; P.lean = .1; P.head = .08; }
   else if (mode === 'serve') { const s = sin(t * 4); [P.n1, P.n2] = reach(L, 36, 6 + s * 10); [P.f1, P.f2] = reach(L, 28, 8 - s * 10); P.head = s * .04; }
+  else if (mode === 'stir') { const s = t * 5; [P.n1, P.n2] = reach(L, 34 + cos(s) * 8, 0 + sin(s) * 5); [P.f1, P.f2] = reach(L, 26, 14); P.tool = .9; P.lean = .05; P.head = .06 + sin(t * 2.5) * .03; }
+  else if (mode === 'chop') { const s = Math.abs(sin(t * 7)); [P.n1, P.n2] = reach(L, 38, 4 - s * 16); [P.f1, P.f2] = reach(L, 32, 14); P.tool = .8 - s * .5; P.lean = .06; P.head = .08; }
+  else if (mode === 'pour') { const s = (sin(t * 1.8) + 1) / 2; [P.n1, P.n2] = reach(L, 38, -14 - s * 14); [P.f1, P.f2] = reach(L, 34, 18); P.tool = .2 + s * .8; P.head = .06; }
+  else if (mode === 'shake') { const s = sin(t * 16); [P.n1, P.n2] = reach(L, 30 + s * 3, -20 + s * 9); [P.f1, P.f2] = reach(L, 22 + s * 3, -10 + s * 9); P.tool = .3 + s * .2; P.hy = s * 1.5; P.tail = sin(t * 8) * .25; }
+  else if (mode === 'show') { const s = sin(t * 2 + seed); [P.n1, P.n2] = reach(L, 44, -16 + s * 7); P.head = s * .06; P.tool = .15; }
+  else if (mode === 'read') { [P.n1, P.n2] = reach(L, 36, 2); [P.f1, P.f2] = reach(L, 30, 6); P.head = .12 + sin(t * 1.2) * .04; P.tool = .1; }
+  else if (mode === 'photo') { [P.n1, P.n2] = reach(L, 38, -26); [P.f1, P.f2] = reach(L, 30, -18); P.lean = .05 + sin(t * 1.3) * .04; P.tool = 0; }
+  else if (mode === 'sing') { const s = sin(t * 4); [P.n1, P.n2] = reach(L, 37, -20); [P.f1, P.f2] = reach(L, 34 + s * 14, -18 - s * 12); P.lean = s * .06; P.head = -s * .08; P.hy = -Math.abs(s) * 3; P.tool = -.5; P.chew = s > .3; }
+  else if (mode === 'cheer') { const s = Math.abs(sin(t * 6)); [P.n1, P.n2] = reach(L, 24, -44 - s * 6); [P.f1, P.f2] = reach(L, 24, -46 - s * 6); P.up = s * 14; P.chew = s > .5; P.tail = sin(t * 6) * .3; }
+  else if (mode === 'jog') { const s = sin(t * 12); P.ln1 = .5 * s; P.ln2 = .3 + .8 * Math.max(0, cos(t * 12)); P.lf1 = -.5 * s; P.lf2 = .3 + .8 * Math.max(0, -cos(t * 12)); P.hip = Math.max(leg(L, P.ln1, P.ln2), leg(L, P.lf1, P.lf2)); P.up = Math.abs(s) * 6; P.n1 = -.7 * s; P.n2 = 1.3; P.f1 = .7 * s; P.f2 = 1.3; }
   return P;
 }
 
 // ---------- vẽ ----------
 let cx;
-function part(src, m, k, s = 1) { const p = m[k]; cx.drawImage(src, p[0], p[1], p[2], p[3], -p[4] / PX * s, -p[5] / PX * s, p[2] / PX * s, p[3] / PX * s); }
+function part(src, m, k, s = 1, own) { const p = m[k]; if (own) cx.drawImage(own, -p[4] / PX, -p[5] / PX, p[2] / PX, p[3] / PX); else cx.drawImage(src, p[0], p[1], p[2], p[3], -p[4] / PX * s, -p[5] / PX * s, p[2] / PX * s, p[3] / PX * s); }
 /** Vẽ một chi hai khúc; hold vẽ món đồ trong lòng bàn tay. */
 function limb(src, m, n, x, y, a, b, s, hold) {
   const u = m[n + '1'], l = m[n + '2'];
@@ -70,11 +99,13 @@ function limb(src, m, n, x, y, a, b, s, hold) {
   part(src, m, n + '2', s); cx.restore(); part(src, m, n + '1', s); cx.restore();
 }
 function good(k) { const g = GOODS[k]; if (!g) return; const h = k === 'bag' ? 58 : 50, w = h * g[2] / g[3]; if (k === 'bag') cx.drawImage(goods, g[0], g[1], g[2], g[3], -w / 2, -3, w, h); else cx.drawImage(goods, g[0], g[1], g[2], g[3], -w / 2 + 9, -h * .74, w, h); }
-function tool(k, a) { const g = GEAR[k]; if (!g) return; const s = k === 'broom' ? .92 : .62; cx.rotate(a || 0); cx.drawImage(gear, g[0], g[1], g[2], g[3], -g[2] / PX * s / 2, -g[3] / PX * s * (k === 'broom' ? .36 : .8), g[2] / PX * s, g[3] / PX * s); }
-const HAT = { cap: [96, 6, -88, .02], chef: [80, 2, -86, 0], helmet: [100, 2, -84, .02], visor: [104, 4, -78, .04] };
+const BIG = { peel: .95, ladle: .78, pin: .78, tome: .62, cam: .72, shaker: .66, pot: .78 };
+function tool(k, a) { if (k.startsWith('g:')) return good(k.slice(2)); const g = GEAR[k] || KIT[k], im = GEAR[k] ? gear : kit; if (!g) return; const s = k === 'broom' ? .92 : BIG[k] || .7; cx.rotate(a || 0); cx.drawImage(im, g[0], g[1], g[2], g[3], -g[2] / PX * s / 2, -g[3] / PX * s * (k === 'broom' ? .36 : k === 'cam' || k === 'tome' ? .55 : .8), g[2] / PX * s, g[3] / PX * s); }
+const HAT = { cap: [96, 6, -88, .02], chef: [80, 2, -86, 0], helmet: [100, 2, -84, .02], visor: [104, 4, -78, .04],
+  straw: [142, 2, -74, .02], bonnet: [108, 0, -72, .02], flat: [112, 4, -74, .04], crown: [112, 2, -66, .02], rain: [128, 2, -70, .02], party: [58, 4, -92, .06], hachi: [110, 8, -46, .03], beret: [106, -2, -78, -.04], sweat: [112, 8, -58, .03], phones: [138, 0, -16, 0], glasses: [84, 22, -26, .02], usher: [74, 4, -86, .04] };
 function hat(k, back) {
-  const g = GEAR[k], [w, x, y, r] = HAT[k], h = w * g[3] / g[2];
-  cx.save(); cx.translate(back ? 0 : x, y); cx.rotate(r); if (k === 'visor' || back) cx.scale(-1, 1); cx.drawImage(gear, g[0], g[1], g[2], g[3], -w / 2, -h + 6, w, h); cx.restore();
+  if (back && k === 'glasses') return; const g = GEAR[k] || KIT[k], im = GEAR[k] ? gear : kit, [w, x, y, r] = HAT[k], h = w * g[3] / g[2];
+  cx.save(); cx.translate(back ? 0 : x, y); cx.rotate(r); if (k === 'visor' || back) cx.scale(-1, 1); cx.drawImage(im, g[0], g[1], g[2], g[3], -w / 2, -h + 6, w, h); cx.restore();
 }
 
 const NUM = ['hip', 'lean', 'n1', 'n2', 'f1', 'f2', 'ln1', 'ln2', 'lf1', 'lf2', 'head', 'hy', 'tail', 'sy', 'liftN', 'liftF'];
@@ -84,7 +115,8 @@ const mem = new WeakMap();
  * key: vật nhớ trạng thái (để chuyển tư thế mượt); o: { k, x, y, dir, mode, back, ph, t, scale, item, eat, tool, hat, joy }
  */
 export function drawCat(c, key, o) {
-  cx = c; const k = o.k, m = RIG[k], L = LEN[k], t = o.t;
+  cx = c; if (o.alpha !== undefined && o.alpha < 1) { cx.save(); cx.globalAlpha = Math.max(0, o.alpha); drawCat(c, key, { ...o, alpha: 1 }); c.restore(); return; }
+  const k = o.k, m = RIG[k], L = LEN[k], t = o.t;
   let M = mem.get(key); if (!M) mem.set(key, M = { mode: o.mode, at: -9, seed: Math.random() * 9, from: null, x: o.x, y: o.y, last: null });
   const P = pose(o.mode, L, t, o.ph, M.seed, o);
   if (M.mode !== o.mode) { M.from = M.last; M.hop = M.mode === 'sit' || o.mode === 'sit'; M.fx = M.x; M.fy = M.y; M.mode = o.mode; M.at = t; }
@@ -92,9 +124,9 @@ export function drawCat(c, key, o) {
   const dur = M.hop ? .42 : .2, q = Math.min(1, (t - M.at) / dur), e = q * q * (3 - 2 * q); let x = o.x, y = o.y, air = 0;
   if (q < 1 && M.from) { for (const n of NUM) P[n] = lerp(M.from[n], P[n], e); if (M.hop) { x = lerp(M.fx, x, e); y = lerp(M.fy, y, e); air = sin(q * Math.PI) * 34; } }
   M.last = P; M.x = x; M.y = y;
-  if (o.joy > 0) air += Math.abs(sin(o.joy * 7)) * 16;
+  air += P.up || 0; if (o.joy > 0) air += Math.abs(sin(o.joy * 7)) * 16;
 
-  const src = atlas[k], dk = dark[k], s = o.scale, blink = (t * .27 + M.seed) % 1 < .035, face = P.chew || blink || o.joy > 0 ? 'happy' : 'head';
+  const src = atlas[k], dk = dark[k], s = o.scale, own = o.apron && apron(k, o.apron), blink = (t * .27 + M.seed) % 1 < .035, face = P.chew || blink || o.joy > 0 ? 'happy' : 'head';
   const hold = o.tool ? () => tool(o.tool, P.tool) : o.item ? () => good(o.item) : null;
   cx.save(); cx.translate(x, y - air * s); cx.scale(s * o.dir, s);
   if (o.back) {
@@ -103,7 +135,7 @@ export function drawCat(c, key, o) {
     cx.translate(0, -HIP - (P.liftN + P.liftF) * .12); cx.rotate(P.lean * .6);
     const w = m.bodyb[6] / PX, up = o.mode === 'order';
     const arms = [[-1, P.liftN], [1, P.liftF]].map(([sx, l]) => () => { cx.save(); cx.translate(sx * (w - 5), -58); cx.scale(sx, 1); limb(src, m, 'arm', 0, 0, up && sx > 0 ? 2.35 + sin(t * 9) * .2 : .22 + l * .02, up && sx > 0 ? .3 : .25, ARM, sx > 0 && hold ? hold : null); cx.restore(); });
-    arms.forEach(a => a()); cx.save(); cx.translate(0, 16); part(src, m, 'bodyb'); cx.restore();
+    arms.forEach(a => a()); cx.save(); cx.translate(0, 16); part(src, m, 'bodyb', 1, own?.bodyb); cx.restore();
     cx.save(); cx.translate(3, -2); cx.rotate(P.tail - .35); part(src, m, 'tail'); cx.restore();
     cx.translate(0, -82 + P.hy); cx.rotate(P.head); part(src, m, 'back'); if (o.hat) hat(o.hat, true); cx.restore(); return;
   }
@@ -114,7 +146,7 @@ export function drawCat(c, key, o) {
   const armN = () => limb(src, m, 'arm', NEAR[0], NEAR[1] + HIP, P.n1, P.n2, ARM, hold), high = P.n1 + P.n2 > 2.1 || o.tool;
   upper(() => { tail(); limb(dk, m, 'arm', FAR[0], FAR[1] + HIP, P.f1, P.f2, ARM); });
   legF(); if (!sit) legN();
-  upper(() => { cx.save(); cx.translate(0, 16); part(src, m, 'body'); cx.restore(); });
+  upper(() => { cx.save(); cx.translate(0, 16); part(src, m, 'body', 1, own?.body); cx.restore(); });
   if (sit) legN();
   upper(() => {
     if (!high) armN();

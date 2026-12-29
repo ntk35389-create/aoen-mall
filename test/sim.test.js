@@ -15,7 +15,7 @@ test('xây tầng cần cấp, tiền và đủ thời gian', () => {
   s.lv = 2; assert.equal(M.buildFloor(1, 'food').ok, true); assert.equal(s.money, 26000);
   assert.equal(M.buildFloor(1, 'food').ok, false); assert.equal(M.openShop(1, 0, 'tea').ok, false);
   run(61); assert.equal(s.floors[1].state, 'open'); assert.equal(M.openShop(1, 0, 'tea').ok, true);
-  assert.equal(M.openShop(1, 1, 'tea').ok, false); assert.equal(M.openShop(1, 1, 'apple').ok, false);
+  assert.equal(M.openShop(1, 1, 'tea').ok, false); s.money = 1e6; assert.equal(M.openShop(1, 1, 'apple').ok, true); assert.ok(M.price(s.floors[1].units[0], 1) > D.SHOP.tea.rate / 3.1);
 });
 test('dùng kim cương để xây xong ngay', () => { const s = M.newGame(); s.lv = 2; M.buildFloor(1, 'fun'); assert.ok(M.rush(1).ok); assert.equal(s.gems >= 25, true); assert.equal(s.floors[1].state, 'open'); });
 test('két có giới hạn, thu tiền cộng đúng', () => {
@@ -35,16 +35,36 @@ test('chạy 12 ngày với đủ tầng không lỗi, hàng chờ không kẹt'
   for (let d = 0; d < 12; d++) { run(100); if (s.event) M.solve('pay'); s.floors.forEach((f, i) => f.units.forEach((u, k) => M.collect(i, k))); run(70); assert.ok(s.waiting); assert.ok(s.day_.rev.every(r => r > 0)); for (const v of [s.money, s.mood, s.xp]) assert.ok(Number.isFinite(v)); M.nextDay(); }
 });
 
-test('khách ngồi đúng ghế, đứng dậy trả ghế, và không đi xuyên bồn nước', () => {
-  M.newGame(); const w = M.S.crowd[0]; let sat = 0, inside = 0, steps = 0; const f = D.PROPS.find(p => p.k === 'fountain');
-  for (let i = 0; i < 1500; i++) {
-    M.tick(.1); if (M.S.s.waiting) break;
-    for (const c of M.S.crowd[0].cats) {
-      steps++; if (Math.abs(c.x - f.x) < 170 && c.y > 1000 && c.y < f.y - 5) inside++;
-      if (c.st === 'sit') { sat++; const q = D.SEATS[c.seat]; assert.deepEqual([c.x, c.y, c.dir], [q.x, q.y, q.dir]); assert.equal(M.S.crowd[0].seats[c.seat], c.id); }
+test('khách đi vòng quanh giếng trời, vào tiệm, mua, ngồi ăn, rồi trở ra', () => {
+  const s = M.newGame(); s.money = 1e6; s.lv = 9; ['coffee', 'flower', 'fish', 'toy', 'tea', 'pizza', 'sushi', 'book'].forEach((x, i) => assert.ok(M.openShop(0, i + 2, x).ok));
+  const a = D.PROPS.find(p => p.k === 'atrium'), seen = new Set(); let cut = 0;
+  for (let i = 0; i < 1600 && !s.waiting; i++) {
+    M.tick(.1); const w = M.S.crowd[0]; if (s.waiting) break;
+    for (const c of w.cats) {
+      seen.add(c.st); assert.ok(Number.isFinite(c.x + c.y));
+      if (c.room < 0 && Math.abs(c.x - a.x) < a.w / 2 - 60 && c.y > 1130 && c.y < a.y - 10) cut++;
+      if (c.room >= 0) assert.ok(c.x >= 0 && c.x <= 900 && c.y >= 400 && c.y <= 1200, `${c.st} ${c.x},${c.y}`);
+      if (c.st === 'sit') { const q = D.SEATS[c.seat]; assert.deepEqual([c.x, c.y, c.dir], [q.x, q.y, q.dir]); assert.equal(w.seats[c.seat], c.id); }
+      if (c.st === 'chair') assert.equal(w.rs[c.room][c.seat], c.id);
     }
   }
-  assert.ok(steps > 0 && sat > 0); assert.equal(inside, 0); assert.ok(w);
+  assert.equal(cut, 0); for (const x of ['go', 'browse', 'queue', 'chair', 'exit', 'sit', 'leave']) assert.ok(seen.has(x), 'thiếu ' + x);
+});
+
+test('24 tiệm đều có phòng, chỗ đứng nằm trong phòng, tuyển đủ 3 người', () => {
+  for (const id of Object.keys(SHOP)) {
+    const R = D.room(id); assert.equal(D.ROOMS[id].crew.length, 3);
+    for (const [x, y] of [...R.posts.flat(), ...R.browse, ...R.seats.map(q => q.stand), ...Array.from({ length: 8 }, (_, j) => R.queue(j))]) assert.ok(x > 40 && x < 860 && y > 420 && y < 1190, `${id} ${x},${y}`);
+  }
+  const s = M.newGame(); s.money = 1e6; const u = s.floors[0].units[0], t0 = M.serveTime(u, 0), p0 = M.price(u, 0), w0 = M.wages();
+  M.enter(0); assert.equal(M.S.room.crew.length, 1); assert.ok(M.hireCrew(0, 0).ok); assert.ok(M.hireCrew(0, 0).ok); assert.equal(M.hireCrew(0, 0).ok, false);
+  assert.equal(M.S.room.crew.length, 3); assert.ok(M.serveTime(u, 0) < t0 && M.price(u, 0) > p0 && M.wages() > w0); run(40); M.exitRoom(); assert.equal(M.S.room, null);
+});
+
+test('mở được bản lưu cũ có 6 ô', () => {
+  const s = M.newGame(); s.floors.forEach(f => { f.units.length = 6; f.units.forEach(u => { if (u) delete u.crew; }); });
+  const raw = JSON.stringify(s); globalThis.localStorage = { getItem: () => raw, setItem() {}, removeItem() {} };
+  assert.equal(M.load(), true); assert.equal(M.S.s.floors[0].units.length, D.UNITS); assert.equal(M.S.s.floors[0].units[0].crew, 1); run(20); delete globalThis.localStorage;
 });
 
 test('nhân viên trên sảnh khớp với người đang trực và không giành cùng một tiệm', () => {
