@@ -37,12 +37,13 @@ test('chạy 12 ngày với đủ tầng không lỗi, hàng chờ không kẹt'
 
 test('khách đi vòng quanh giếng trời, vào tiệm, mua, ngồi ăn, rồi trở ra', () => {
   const s = M.newGame(); s.money = 1e6; s.lv = 9; ['coffee', 'flower', 'fish', 'toy', 'tea', 'pizza', 'sushi', 'book'].forEach((x, i) => assert.ok(M.openShop(0, i + 2, x).ok));
-  const a = D.PROPS.find(p => p.k === 'atrium'), seen = new Set(); let cut = 0;
+  const seen = new Set(); let cut = 0; const { cx, yb } = D.MALL;
   for (let i = 0; i < 1600 && !s.waiting; i++) {
     M.tick(.1); const w = M.S.crowd[0]; if (s.waiting) break;
     for (const c of w.cats) {
       seen.add(c.st); assert.ok(Number.isFinite(c.x + c.y));
-      if (c.room < 0 && Math.abs(c.x - a.x) < a.w / 2 - 60 && c.y > 1130 && c.y < a.y - 10) cut++;
+      if (c.room < 0 && Math.abs(c.x - cx) < 280 && c.y > yb + 460 && c.y < yb + 900) cut++; // không ai lội qua đài phun nước
+      if (c.room < 0) assert.ok(c.y >= D.wallY(c.x) + 8, `xuyên tường ${c.st} ${c.x},${c.y}`);
       if (c.room >= 0) assert.ok(c.x >= 0 && c.x <= 900 && c.y >= 400 && c.y <= 1200, `${c.st} ${c.x},${c.y}`);
       if (c.st === 'sit') { const q = D.SEATS[c.seat]; assert.deepEqual([c.x, c.y, c.dir], [q.x, q.y, q.dir]); assert.equal(w.seats[c.seat], c.id); }
       if (c.st === 'chair') assert.equal(w.rs[c.room][c.seat], c.id);
@@ -73,4 +74,13 @@ test('nhân viên trên sảnh khớp với người đang trực và không gi�
   for (let i = 0; i < 300; i++) M.tick(.1);
   const a = M.S.crowd[0].crew; assert.equal(a.length, 2); assert.notEqual(a[0].unit, a[1].unit);
   s.hour = 14; M.tick(.1); assert.equal(M.S.crowd[0].crew.length, 0);
+});
+
+test('hai dãy tiệm sát vách nhau, không hở và không chồng', () => {
+  const { sx, sy, cx, flat } = D.MALL;
+  for (const side of [-1, 1]) { const row = D.SLOTS.filter(q => q.side === side); assert.equal(row.length, 5); row.forEach((q, i) => { assert.equal(q.k, i); assert.equal(Math.abs(q.x - cx) - sx / 2, flat + i * sx); if (i) assert.equal(q.y - row[i - 1].y, sy); }); }
+});
+test('tầng trên không ai đi ra từ cổng trệt', () => {
+  const s = M.newGame(); s.lv = 9; s.money = 1e6; M.buildFloor(1, 'food'); s.floors[1].left = 0; M.tick(.1); ['tea', 'pizza', 'sushi', 'juice'].forEach((x, i) => M.openShop(1, i, x)); s.floors[0].units.fill(null);
+  for (let i = 0; i < 900; i++) { M.tick(.1); for (const c of M.S.crowd[1].cats) if (c.room < 0) assert.ok(c.y < D.MALL.yb + 1200); }
 });

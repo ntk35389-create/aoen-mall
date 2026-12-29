@@ -189,31 +189,32 @@ export function nextDay() {
 }
 
 // ---------- khách đi lại ----------
-export const depth = y => .92 + .2 * clamp((y - 770) / 1600, 0, 1); // càng gần người xem càng to
+export const depth = y => .92 + .2 * clamp((y - D.MALL.yb) / D.MALL.front, 0, 1); // càng gần người xem càng to
 export const roomDepth = y => .9 + .22 * clamp((y - 480) / 700, 0, 1);
 export const HALL = .47, INSIDE = .7; // cỡ mèo ngoài sảnh và trong tiệm
 const DOOR = [450, 1190], AISLE = 450;
 
-// Hành lang là một vòng chữ nhật quanh giếng trời. Mỗi điểm trên vòng có một số đo dọc chu vi.
-const L = D.LOOP, LW = L.r - L.l, LH = L.b - L.t, PERI = 2 * (LW + LH);
-const CORNER = [[0, L.l, L.t], [LW, L.r, L.t], [LW + LH, L.r, L.b], [2 * LW + LH, L.l, L.b]];
+// Hành lang là một vòng khép kín. Mỗi điểm trên vòng có một số đo dọc chu vi.
+const L = D.LOOP, LEN = L.map(([x, y], i) => { const [a, b] = L[(i + 1) % L.length]; return Math.hypot(a - x, b - y); }), AT = LEN.map((_, i) => LEN.slice(0, i).reduce((a, b) => a + b, 0)), PERI = LEN.reduce((a, b) => a + b, 0);
 function onLoop(x, y) {
-  const cx = clamp(x, L.l, L.r), cy = clamp(y, L.t, L.b);
-  return [[Math.abs(y - L.t), cx - L.l, cx, L.t], [Math.abs(x - L.r), LW + cy - L.t, L.r, cy], [Math.abs(y - L.b), LW + LH + L.r - cx, cx, L.b], [Math.abs(x - L.l), 2 * LW + LH + L.b - cy, L.l, cy]]
-    .map(([d, t, px, py]) => [d + Math.hypot(px - x, py - y), t, px, py]).sort((a, b) => a[0] - b[0])[0].slice(1);
+  let best = [1e9]; L.forEach(([ax, ay], i) => {
+    const [bx, by] = L[(i + 1) % L.length], k = clamp(((x - ax) * (bx - ax) + (y - ay) * (by - ay)) / LEN[i] ** 2, 0, 1), px = ax + (bx - ax) * k, py = ay + (by - ay) * k, d = Math.hypot(px - x, py - y);
+    if (d < best[0]) best = [d, AT[i] + LEN[i] * k, px, py];
+  }); return best.slice(1);
 }
+const spot = () => { const t = rnd(0, PERI), i = AT.findLastIndex(a => a <= t), k = (t - AT[i]) / LEN[i], [a, b] = L[i], [c, d] = L[(i + 1) % L.length]; return [a + (c - a) * k, b + (d - b) * k]; };
 /** Tìm đường: ra hành lang, đi vòng theo chiều ngắn hơn, rồi rẽ vào chỗ cần tới. */
 export function go(c, x, y) {
-  const w = c.lane ??= rnd(-48, 48), out = (px, py) => [px + (px === L.l ? -w : px === L.r ? w : 0), py + (py === L.t ? -w : py === L.b ? w : 0)];
+  const w = 1 + (c.lane ??= rnd(-48, 48)) / 900, [mx, my] = D.MID, out = (px, py) => [mx + (px - mx) * w, my + (py - my) * w];
   const [t0, ax, ay] = onLoop(c.x, c.y), [t1, bx, by] = onLoop(x, y), fwd = (t1 - t0 + PERI) % PERI, cw = fwd <= PERI / 2, span = cw ? fwd : PERI - fwd;
-  const mids = CORNER.map(([t, px, py]) => [cw ? (t - t0 + PERI) % PERI : (t0 - t + PERI) % PERI, px, py]).filter(q => q[0] > 1 && q[0] < span - 1).sort((p, q) => p[0] - q[0]);
+  const mids = L.map(([px, py], i) => [cw ? (AT[i] - t0 + PERI) % PERI : (t0 - AT[i] + PERI) % PERI, px, py]).filter(q => q[0] > 1 && q[0] < span - 1).sort((p, q) => p[0] - q[0]);
   c.path = [out(ax, ay), ...mids.map(q => out(q[1], q[2])), out(bx, by), [x, y]];
 }
 const walkIn = (c, x, y) => { const a = AISLE + (c.lane || 0) * .4; c.path = Math.abs(c.y - y) < 40 && Math.abs(c.x - x) < 200 ? [[x, y]] : [[a, c.y], [a, y], [x, y]]; };
 
 function spawn(fl) {
   const w = S.crowd[fl]; if (w.cats.length > 44) return;
-  const e = pick(D.ENTRY), c = { id: w.next++, k: Math.floor(Math.random() * 8), x: e.x, y: e.y, path: [], st: 'walk', unit: -1, room: -1, sp: rnd(76, 100), dir: 1, ph: Math.random() * 6, buys: 0, t: 0 };
+  const e = pick(D.entryOn(fl)), c = { id: w.next++, k: Math.floor(Math.random() * 8), x: e.x, y: e.y, path: [], st: 'walk', unit: -1, room: -1, sp: rnd(76, 100), dir: 1, ph: Math.random() * 6, buys: 0, t: 0 };
   w.cats.push(c); choose(fl, c);
 }
 export const inside = (fl, i) => S.crowd[fl].cats.reduce((n, c) => n + (c.room === i ? 1 : 0), 0);
@@ -223,12 +224,12 @@ const near = (c, list) => [pick(list), pick(list), pick(list)].sort((a, b) => wa
 function choose(fl, c) {
   const f = S.s.floors[fl], w = S.crowd[fl];
   const list = f.units.map((u, i) => i).filter(i => f.units[i] && i !== c.last);
-  if (!list.length) return leave(c);
+  if (!list.length) return leave(c, fl);
   c.unit = near(c, list);
   if (w.q[c.unit].length >= queueMax(f.units[c.unit])) c.unit = near(c, list); // nhìn thấy đông thì thử tiệm khác
   c.st = 'go'; const q = D.SLOTS[c.unit]; go(c, ...q.out); c.path.push(q.door);
 }
-function leave(c) { const e = [pick(D.ENTRY), pick(D.ENTRY)].sort((a, b) => walk(c, a.x, a.y) - walk(c, b.x, b.y))[0]; c.st = 'leave'; c.unit = -1; go(c, e.x, e.y); }
+function leave(c, fl) { const E = D.entryOn(fl), e = [pick(E), pick(E)].sort((a, b) => walk(c, a.x, a.y) - walk(c, b.x, b.y))[0]; c.st = 'leave'; c.unit = -1; go(c, e.x, e.y); }
 function step(c, dt) {
   c.joy = Math.max(0, (c.joy || 0) - dt); if (!c.path.length) return true;
   const inn = c.room >= 0; let left = c.sp * dt * (inn ? 1.2 : 1);
@@ -245,7 +246,7 @@ function step(c, dt) {
 function fx(fl, unit, text, kind, at, rat) {
   if (fl !== S.s.floor) return; const p = S.room ? (S.room.unit === unit ? rat : null) : at; if (p) S.fx.push({ x: p[0], y: p[1], text, kind, t: 0 });
 }
-const roof = i => [D.SLOTS[i].x, D.SLOTS[i].y - 300];
+const roof = i => [D.SLOTS[i].x, D.SLOTS[i].y - D.MALL.h];
 
 function tickFloor(fl, dt) {
   const s = S.s, f = s.floors[fl], w = S.crowd[fl]; if (f.state !== 'open') return;
@@ -276,7 +277,7 @@ function tickFloor(fl, dt) {
     const c = w.cats[n], there = c.st === 'sit' || c.st === 'chair' ? true : step(c, dt); if (!there) continue;
     const u = f.units[c.unit], q = w.q[c.unit], R = c.room >= 0 && u ? D.room(u.id) : null;
     if (c.st === 'go') { // bước qua cửa, từ đây toạ độ là của phòng
-      if (!u) { leave(c); continue; }
+      if (!u) { leave(c, fl); continue; }
       c.room = c.unit; [c.x, c.y] = DOOR; c.todo = Math.random() < .55 ? 1 : 0; c.st = 'browse'; c.t = 0; nextStop(c, u, q, D.room(u.id), s, fl);
     } else if (c.st === 'browse') { c.t -= dt; c.back = false; if (c.spot) c.dir = c.spot; if (c.t <= 0) nextStop(c, u, q, R, s, fl); }
     else if (c.st === 'queue') { c.dir = 1; c.back = true; c.joy = 0; }
@@ -285,13 +286,13 @@ function tickFloor(fl, dt) {
     else if (c.st === 'exit') { // trở ra sảnh
       const p = D.SLOTS[c.room]; c.room = -1; [c.x, c.y] = p.door;
       const r = Math.random(), free = w.seats.map((v, k) => v ? -1 : k).filter(k => k >= 0);
-      if (c.lost) leave(c);
+      if (c.lost) leave(c, fl);
       else if (!c.fed && r < .35 && free.length) { const k = pick(free); w.seats[k] = c.id; c.seat = k; c.st = 'toSeat'; go(c, ...D.SEATS[k].stand); }
-      else if (r < (f.theme === 'fun' ? .85 : .65) && c.buys < 3) choose(fl, c); else leave(c);
+      else if (r < (f.theme === 'fun' ? .85 : .65) && c.buys < 3) choose(fl, c); else leave(c, fl);
       c.path.unshift(p.out);
     }
     else if (c.st === 'toSeat') { const q = D.SEATS[c.seat]; c.st = 'sit'; c.t = rnd(9, 16); c.dir = q.dir; c.back = false; c.x = q.x; c.y = q.y; }
-    else if (c.st === 'sit') { c.t -= dt; if (c.t <= 0) { w.seats[c.seat] = null; [c.x, c.y] = D.SEATS[c.seat].stand; c.seat = undefined; if (D.EAT.has(c.item)) c.item = null; leave(c); } }
+    else if (c.st === 'sit') { c.t -= dt; if (c.t <= 0) { w.seats[c.seat] = null; [c.x, c.y] = D.SEATS[c.seat].stand; c.seat = undefined; if (D.EAT.has(c.item)) c.item = null; leave(c, fl); } }
     else if (c.st === 'leave') w.cats.splice(n, 1);
   }
 }
@@ -329,14 +330,14 @@ function tickCrew(fl, dt) {
   const f = S.s.floors[fl], w = S.crowd[fl]; if (f.state !== 'open') return;
   const duty = S.s.staff.filter(p => p.floor === fl && working(p));
   w.crew = w.crew.filter(a => duty.some(p => p.id === a.id));
-  for (const p of duty) if (!w.crew.some(a => a.id === p.id)) w.crew.push({ id: p.id, x: 270, y: 830, room: -1, path: [], dir: 1, ph: 0, sp: 80, act: false, t: 0 });
+  for (const p of duty) if (!w.crew.some(a => a.id === p.id)) w.crew.push({ id: p.id, x: D.ENTRY[0].x, y: D.ENTRY[0].y, room: -1, path: [], dir: 1, ph: 0, sp: 80, act: false, t: 0 });
   for (const a of w.crew) {
     if (!step(a, dt)) continue;
     if (!a.act) { a.act = true; a.t = rnd(4, 7); a.back = false; continue; }
     a.t -= dt; if (a.t > 0) continue;
     a.act = false; const p = duty.find(p => p.id === a.id), shops = f.units.map((u, i) => i).filter(i => f.units[i]);
-    if (p.role === 'guard' || p.role === 'cleaner' || !shops.length) { const [, x, y] = pick(CORNER), h = Math.random() < .5; go(a, h ? rnd(L.l, L.r) : x, h ? y : rnd(L.t, L.b)); }
-    else { const free = shops.filter(i => !w.crew.some(b => b !== a && b.unit === i)), i = a.unit = pick(free.length ? free : shops); const [x, y] = D.SLOTS[i].out; go(a, x + 95, y - 25); }
+    if (p.role === 'guard' || p.role === 'cleaner' || !shops.length) go(a, ...spot());
+    else { const free = shops.filter(i => !w.crew.some(b => b !== a && b.unit === i)), i = a.unit = pick(free.length ? free : shops); const [x, y] = D.SLOTS[i].out; go(a, x + 74 * D.SLOTS[i].side, y + 18); }
   }
 }
 

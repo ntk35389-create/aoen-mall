@@ -7,11 +7,11 @@ const { S, fmt, clamp } = M;
 const $ = q => document.querySelector(q);
 const esc = t => String(t).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const pic = n => `assets/img/${n}.webp`;
-const front = id => pic('f_' + id);
+const front = id => pic('g_' + id);
 const C = '<span class="coin"></span>', GEM = '<span class="gem"></span>';
 const T = i => `T${i + 1}`;
 const left = sec => { const s = Math.ceil(sec); return `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`; };
-const LIFT = '<svg width="34" height="34" viewBox="0 0 34 34" aria-hidden="true"><rect x="4" y="3" width="26" height="28" rx="4" fill="#2F6BD6"/><rect x="7" y="6" width="9" height="22" rx="1.5" fill="#D9EEFF"/><rect x="18" y="6" width="9" height="22" rx="1.5" fill="#D9EEFF"/><path d="M11.5 12l3 5h-6z" fill="#E8475A"/><path d="M22.5 22l3-5h-6z" fill="#0E8C6C"/></svg>';
+const LIFT = '<svg width="34" height="34" viewBox="0 0 34 34" aria-hidden="true"><rect x="4" y="3" width="26" height="28" rx="4" fill="#C98A4A"/><rect x="7" y="6" width="9" height="22" rx="1.5" fill="#D9EEFF"/><rect x="18" y="6" width="9" height="22" rx="1.5" fill="#D9EEFF"/><path d="M11.5 12l3 5h-6z" fill="#E8475A"/><path d="M22.5 22l3-5h-6z" fill="#0E8C6C"/></svg>';
 
 let view = null, arg = {}, busy = false, down = false, toastT;
 export const isOpen = () => !!view;
@@ -35,30 +35,30 @@ function put(force) {
 export function refresh() { hud(); put(); }
 
 // ---------- màn chính ----------
-const COACH = ['Kéo để đi quanh tầng. Chạm vào một tiệm để vào bên trong.', 'Chạm bong bóng tiền trên nóc tiệm để thu tiền.', 'Chạm “+ Mở tiệm” ở ô trống để mở tiệm mới.', 'Bấm Nhiệm vụ để nhận thưởng và lên cấp.', 'Đủ cấp 2 rồi! Bấm Thang máy để xây tầng 2.'];
+const COACH = ['Kéo để đi quanh tầng. Chạm vào một tiệm để vào bên trong.', 'Chạm bong bóng tiền phía trên tiệm để thu tiền.', 'Tiệm nào đang kéo cửa cuốn thì chạm vào để khai trương.', 'Bấm Nhiệm vụ để nhận thưởng và lên cấp.', 'Đủ cấp 2 rồi! Bấm Thang máy để xây tầng 2.'];
 export function coachDone(i) { if (S.s && S.s.coach === i) { S.s.coach++; hud(true); } }
 function hud(force) {
   const s = S.s, el = $('#hud'); if (!s || el.hidden || (down && !force)) return;
   if (S.room) return roomHud(s, el);
   const f = s.floors[s.floor], n = M.missions().filter(m => m.done).length + (s.chest >= 4 ? 1 : 0), hh = Math.floor(s.hour), mm = Math.floor((s.hour % 1) * 6) * 10;
   const e = s.event && D.EVENTS.find(x => x.id === s.event.id), coach = s.coach < COACH.length && (s.coach !== 4 || s.lv >= 2) && f.state === 'open' && !e;
-  const tab = (a, i, t, on) => `<button data-a="${a}" class="${on ? 'on' : ''}"><img src="${pic(i)}" alt=""><span class="tag">${t}</span></button>`;
-  const h = `<div class="top"><button class="me" data-a="settings" aria-label="Cài đặt" style="background-image:url(${pic('mgr' + s.mgr)})"></button>
-  <div class="pill name"><span>${esc(s.name)}</span><div>Cấp ${s.lv}<i><b style="width:${Math.round(s.xp / M.xpNeed(s.lv) * 100)}%"></b></i></div></div>
-  <div class="pill">${C}${fmt(s.money)}</div><div class="pill">${GEM}${fmt(s.gems)}</div></div>
+  const tab = (a, i, t, on, dot) => `<button data-a="${a}" class="${on ? 'on' : ''}">${dot ? `<span class="dot">${dot}</span>` : ''}<img src="${pic(i)}" alt=""><span class="tag">${t}</span></button>`;
+  const h = `<div class="top"><button class="me" data-a="settings" aria-label="Cài đặt, cấp ${s.lv}" style="--xp:${Math.round(s.xp / M.xpNeed(s.lv) * 100)}%"><i style="background-image:url(${pic('mgr' + s.mgr)})"></i>${star(s.lv)}</button>
+  <div class="pill">${C}${fmt(s.money)}</div><div class="pill">${GEM}${fmt(s.gems)}</div><button class="gear" data-a="settings" aria-label="Cài đặt">${COG}</button></div>
   <div class="sub"><div class="pill" title="Hài lòng">🙂 ${Math.round(s.mood)}%</div><div class="pill" title="Đánh giá">⭐ ${M.stars().toFixed(1).replace('.', ',')}</div><div class="pill">🕒 Ngày ${s.day} · ${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}</div></div>
-  <button class="side a" style="left:6px;top:calc(var(--st) + 90px)" data-a="ad"><img src="${pic('i_ads')}" alt=""><span class="tag">${s.ad > 0 ? `x2 khách ${Math.ceil(s.ad)}s` : s.adCd > 0 ? `Chờ ${Math.ceil(s.adCd)}s` : 'Quảng cáo'}</span></button>
-  <button class="side t" style="right:6px;top:calc(var(--st) + 90px)" data-a="tasks">${n ? `<span class="dot">${n}</span>` : ''}<img src="${pic('i_task')}" alt=""><span class="tag">Nhiệm vụ</span></button>
+  <button class="side a" style="left:4px;top:calc(var(--st) + 92px)" data-a="ad"><img src="${pic('i_ads')}" alt=""><span class="tag">${s.ad > 0 ? `x2 khách ${Math.ceil(s.ad)}s` : s.adCd > 0 ? `Chờ ${Math.ceil(s.adCd)}s` : 'Quảng cáo'}</span></button>
   <div class="pill sign2"><b>${T(s.floor)}</b>${f.state === 'open' ? D.THEMES[f.theme].name : f.state === 'build' ? 'Đang thi công' : 'Chưa xây'}</div>
   ${coach ? `<div class="coach"><span>${COACH[s.coach]}</span><button data-a="coach">Bỏ qua</button></div>` : ''}
   ${e ? `<button class="alert" data-a="event">🔧 ${e.short}</button>` : ''}
   ${f.state === 'none' ? lot(s.floor) : f.state === 'build' ? progress(s.floor, f) : ''}
   <div class="zoom"><button data-a="zin" aria-label="Phóng to">+</button><button data-a="zout" aria-label="Thu nhỏ">−</button></div>
   <button class="side lift" data-a="lift"><span class="ic">${LIFT}</span><span class="tag">Thang máy</span></button>
-  <nav class="menu">${tab('home', 'i_mall', 'Toà nhà', !view)}${tab('shops', 'i_shop', 'Cửa hàng', view === 'shops')}${tab('build', 'i_build', 'Xây', view === 'build')}${tab('staff', 'i_staff', 'Nhân viên', view === 'staff')}${tab('report', 'i_report', 'Báo cáo', view === 'report')}</nav>`;
+  <nav class="menu">${tab('build', 'i_build', 'Xây dựng', view === 'build')}${tab('staff', 'i_staff', 'Nhân sự', view === 'staff')}${tab('shops', 'i_shop', 'Cửa hàng', view === 'shops')}${tab('tasks', 'i_task', 'Nhiệm vụ', view === 'tasks', n)}${tab('report', 'i_report', 'Báo cáo', view === 'report')}</nav>`;
   if (h !== lastHud) { lastHud = h; el.innerHTML = h; }
 }
-const DOOR = '<svg viewBox="0 0 34 34" aria-hidden="true"><path d="M8 5h13a2 2 0 012 2v20a2 2 0 01-2 2H8z" fill="#8FD0FB" stroke="#2F6BD6" stroke-width="2.6"/><path d="M31 17H17m6-6l-6 6 6 6" fill="none" stroke="#E8475A" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+const star = n => `<svg class="star" viewBox="0 0 40 40" aria-hidden="true"><path d="M20 3l5 10.4 11.4 1.5-8.4 7.8 2.1 11.3L20 28.6 9.9 34l2.1-11.3-8.4-7.8L15 13.4z" fill="#8E63D9" stroke="#fff" stroke-width="3" stroke-linejoin="round"/><text x="20" y="25" text-anchor="middle" font-size="13" font-weight="800" fill="#fff" font-family="Baloo 2">${n}</text></svg>`;
+const COG = '<svg viewBox="0 0 40 40" aria-hidden="true"><g fill="#C9B8A8">' + [0, 45, 90, 135].map(a => `<rect x="16" y="4" width="8" height="32" rx="3" transform="rotate(${a} 20 20)"/>`).join('') + '<circle cx="20" cy="20" r="11.5"/></g><circle cx="20" cy="20" r="5" fill="#FFF8EC"/></svg>';
+const DOOR = '<svg viewBox="0 0 34 34" aria-hidden="true"><path d="M8 5h13a2 2 0 012 2v20a2 2 0 01-2 2H8z" fill="#FAD3DB" stroke="#B8506C" stroke-width="2.6"/><path d="M31 17H17m6-6l-6 6 6 6" fill="none" stroke="#E8475A" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 /** Thanh nút khi đang ở trong một tiệm. */
 function roomHud(s, el) {
   const i = S.room.unit, u = s.floors[s.floor].units[i]; if (!u) return; const d = D.SHOP[u.id], tab = (a, ic, t, extra = '') => `<button data-a="${a}" data-i="${i}">${extra}${ic}<span class="tag">${t}</span></button>`, im = n => `<img src="${pic(n)}" alt="">`;
@@ -79,13 +79,13 @@ const VIEWS = {
   lift() {
     const s = S.s, rows = s.floors.map((f, i) => {
       const here = i === s.floor, n = f.units.filter(Boolean).length, w = f.state === 'none' ? lockWhy(i) : '';
-      return `<button class="row ${here ? 'hot' : w ? 'off' : ''}" data-a="goto" data-i="${i}"><span class="tnum f" style="font-size:21px;padding:8px 10px;${here ? '' : `color:#fff;background:${w ? 'linear-gradient(#A9B4C6,#7E8BA1)' : 'var(--blue)'}`}">${T(i)}</span><span class="m"><b>${f.theme ? D.THEMES[f.theme].name : 'Tầng ' + (i + 1)}</b><small>${here ? 'Bạn đang ở đây' : f.state === 'open' ? `${n} tiệm, ${D.UNITS - n} ô trống` : f.state === 'build' ? `Đang xây, còn ${left(f.left)}` : w || `Xây với ${fmt(D.FLOORS[i].cost)} xu`}</small></span></button>`;
+      return `<button class="row ${here ? 'hot' : w ? 'off' : ''}" data-a="goto" data-i="${i}"><span class="tnum f" style="font-size:21px;padding:8px 10px;${here ? '' : `color:#fff;background:${w ? 'linear-gradient(#C0AEA4,#94817A)' : 'var(--blue)'}`}">${T(i)}</span><span class="m"><b>${f.theme ? D.THEMES[f.theme].name : 'Tầng ' + (i + 1)}</b><small>${here ? 'Bạn đang ở đây' : f.state === 'open' ? `${n} tiệm mở, ${D.UNITS - n} đang đóng cửa` : f.state === 'build' ? `Đang xây, còn ${left(f.left)}` : w || `Xây với ${fmt(D.FLOORS[i].cost)} xu`}</small></span></button>`;
     }).reverse().join('');
     return sheet('Đi đến tầng nào?', rows, { cls: 'mid' });
   },
   build() {
     const i = arg.i, d = D.FLOORS[i], used = S.s.floors.map(f => f.theme), sel = arg.theme;
-    return sheet('Xây tầng mới', `<div class="grid">${Object.entries(D.THEMES).filter(([k]) => k !== 'market').map(([k, t]) => `<button class="tile ${k === sel ? 'sel' : ''}" data-a="theme" data-t="${k}" aria-pressed="${k === sel}"><div class="pic"><img src="${front(t.shops[0].id)}" alt=""></div><span class="t">${t.name}</span><small class="mut">${used.includes(k) ? 'Đã có, xây thêm vẫn được' : t.perk}</small></button>`).join('')}</div><p class="c">🕒 Xây trong ${d.time} giây · ${D.UNITS} ô cửa hàng quanh giếng trời</p>${btn('doBuild', `${C} Xây ngay · ${fmt(d.cost)}`, can(d.cost))}`, { num: T(i) });
+    return sheet('Xây tầng mới', `<div class="grid">${Object.entries(D.THEMES).filter(([k]) => k !== 'market').map(([k, t]) => `<button class="tile ${k === sel ? 'sel' : ''}" data-a="theme" data-t="${k}" aria-pressed="${k === sel}"><div class="pic"><img src="${front(t.shops[0].id)}" alt=""></div><span class="t">${t.name}</span><small class="mut">${used.includes(k) ? 'Đã có, xây thêm vẫn được' : t.perk}</small></button>`).join('')}</div><p class="c">🕒 Xây trong ${d.time} giây · ${D.UNITS} mặt bằng quanh giếng trời</p>${btn('doBuild', `${C} Xây ngay · ${fmt(d.cost)}`, can(d.cost))}`, { num: T(i) });
   },
   open() {
     const fl = S.s.floor, f = S.s.floors[fl], tab = arg.t || f.theme, sel = D.SHOP[arg.id];
@@ -104,7 +104,7 @@ const VIEWS = {
     ${D.UPGRADES.map(g => { const k = u.up[g.id], c = M.upCost(u, g.id), max = k >= D.UP_MAX; return `<div class="row"><img src="${pic(g.icon)}" alt=""><div class="m"><b>${g.name}</b><small>${g.desc}</small><div class="seg">${Array.from({ length: D.UP_MAX }, (_, i) => `<i class="${i < k ? 'on' : ''}"></i>`).join('')}</div></div>${btn('up', max ? 'Tối đa' : cost(c), 's ' + (max ? 'no' : can(c)), `data-id="${g.id}" aria-label="Nâng cấp ${g.name}"`)}</div>`; }).join('')}`, { num: T(fl) });
   },
   shops() {
-    const s = S.s; return sheet('Cửa hàng của bạn', s.floors.map((f, i) => f.state !== 'open' ? '' : `<h3>${T(i)} · ${D.THEMES[f.theme].name}</h3>` + f.units.map((u, k) => u ? `<button class="row" data-a="seeShop" data-f="${i}" data-i="${k}"><img src="${front(u.id)}" alt=""><span class="m"><b>${D.SHOP[u.id].name}</b><small>Quán cấp ${M.shopLevel(u)} · ${u.served} khách hôm nay</small></span><span class="n">${cost(u.today)}</span></button>` : '').join('') + (f.units.includes(null) ? `<button class="row off" data-a="seeEmpty" data-f="${i}"><span class="m"><b>+ Mở thêm tiệm</b><small>Còn ${f.units.filter(u => !u).length} ô trống</small></span></button>` : '')).join(''), { cls: 'full' });
+    const s = S.s; return sheet('Cửa hàng của bạn', s.floors.map((f, i) => f.state !== 'open' ? '' : `<h3>${T(i)} · ${D.THEMES[f.theme].name}</h3>` + f.units.map((u, k) => u ? `<button class="row" data-a="seeShop" data-f="${i}" data-i="${k}"><img src="${front(u.id)}" alt=""><span class="m"><b>${D.SHOP[u.id].name}</b><small>Quán cấp ${M.shopLevel(u)} · ${u.served} khách hôm nay</small></span><span class="n">${cost(u.today)}</span></button>` : '').join('') + (f.units.includes(null) ? `<button class="row off" data-a="seeEmpty" data-f="${i}"><span class="m"><b>+ Mở thêm tiệm</b><small>${f.units.filter(u => !u).length} mặt bằng đang đóng cửa</small></span></button>` : '')).join(''), { cls: 'full' });
   },
   staff() {
     const s = S.s; return sheet(`Nhân viên ${s.staff.length}/${M.staffMax()}`, `<div class="line mut"><span>Tổng lương</span><span>${fmt(M.wages())} xu/ngày</span></div>
@@ -144,9 +144,9 @@ const VIEWS = {
     return `<div class="veil"></div><section class="sheet full" role="dialog"><div class="head"><h2 class="c">Hết ngày ${s.day}<br>${r.net >= 0 ? `Hôm nay lãi ${fmt(r.net)} xu!` : `Hôm nay lỗ ${fmt(-r.net)} xu`}</h2></div><div class="body"><div class="starsv" aria-label="${n} trên 5 sao">${'★'.repeat(n)}<i>${'★'.repeat(5 - n)}</i></div>${money()}<div class="row"><img class="pf" src="${pic('staff7')}" alt=""><span class="m">${say}</span></div><div class="row"><img src="${pic('cat7')}" alt=""><span class="m">${say2}</span></div>${btn('nextday', 'Sang ngày mới')}</div></section>`;
   },
   level() { const s = S.s; const a = Object.values(D.SHOP).filter(d => d.lv === arg.lv).map(d => d.name), f = D.FLOORS.findIndex((x, i) => i && x.lv === arg.lv); return modal(`<img src="${pic('mgr' + s.mgr)}" alt="" style="width:150px;border-radius:24px;margin:auto"><h2 class="c" style="font-size:27px">Lên cấp ${arg.lv}!</h2><p class="c mut">Thưởng 10 kim cương.${f > 0 ? ` Có thể xây tầng ${f + 1}.` : ''}${a.length ? ` Tiệm mới: ${a.join(', ')}.` : ''}</p>${btn('close', 'Tuyệt vời')}`); },
-  floor() { const f = S.s.floors[arg.i]; return modal(`<img src="${front(D.THEMES[f.theme].shops[0].id)}" alt="" style="height:170px;margin:auto"><h2 class="c" style="font-size:25px">Tầng ${arg.i + 1} khánh thành!</h2><p class="c mut">Có ${D.UNITS} ô trống. Mở tiệm ngay kẻo khách về mất.</p>${btn('goto', 'Lên xem tầng mới', '', `data-i="${arg.i}"`)}`); },
+  floor() { const f = S.s.floors[arg.i]; return modal(`<img src="${front(D.THEMES[f.theme].shops[0].id)}" alt="" style="height:170px;margin:auto"><h2 class="c" style="font-size:25px">Tầng ${arg.i + 1} khánh thành!</h2><p class="c mut">${D.UNITS} mặt bằng đang đóng cửa chờ bạn khai trương.</p>${btn('goto', 'Lên xem tầng mới', '', `data-i="${arg.i}"`)}`); },
   away() { return modal(`<img src="${pic('i_gift')}" alt="" style="height:120px;margin:auto"><h2 class="c">Mừng bạn quay lại!</h2><p class="c mut">Trong lúc bạn đi vắng, các tiệm kiếm được</p><p class="c f" style="font-size:28px">${cost(arg.n)}</p>${btn('close', 'Cất vào ví')}`); },
-  settings() { const s = S.s; return sheet('Cài đặt', `<div class="row"><span class="m"><b>Âm thanh</b><small>${s.sound ? 'Đang bật' : 'Đang tắt'}</small></span>${btn('sound', s.sound ? 'Tắt' : 'Bật', 's w')}</div><div class="row"><span class="m"><b>Thêm vào màn hình chính</b><small>Trong Safari, bấm Chia sẻ rồi chọn “Thêm vào MH chính”.</small></span></div>${arg.sure ? `<div class="chip r"><span class="m">Xoá toàn bộ tiến trình? Không lấy lại được.</span></div><div class="two">${btn('close', 'Giữ lại', 'w')}${btn('wipe', 'Xoá và chơi lại')}</div>` : btn('askWipe', 'Chơi lại từ đầu', 'w')}<p class="c mut">Bản thử 0.3. Game tự lưu trên máy này.</p>`); },
+  settings() { const s = S.s; return sheet('Cài đặt', `<div class="row"><span class="m"><b>Âm thanh</b><small>${s.sound ? 'Đang bật' : 'Đang tắt'}</small></span>${btn('sound', s.sound ? 'Tắt' : 'Bật', 's w')}</div><div class="row"><span class="m"><b>Thêm vào màn hình chính</b><small>Trong Safari, bấm Chia sẻ rồi chọn “Thêm vào MH chính”.</small></span></div>${arg.sure ? `<div class="chip r"><span class="m">Xoá toàn bộ tiến trình? Không lấy lại được.</span></div><div class="two">${btn('close', 'Giữ lại', 'w')}${btn('wipe', 'Xoá và chơi lại')}</div>` : btn('askWipe', 'Chơi lại từ đầu', 'w')}<p class="c mut">Bản thử 0.4. Game tự lưu trên máy này.</p>`); },
 };
 const meters = p => [['Tốc độ', p.speed], ['Thân thiện', p.kind], ['Chăm chỉ', p.hard]].map(([t, v]) => `<div class="meter"><span>${t}</span>${bar(v, 'g')}<b>${v}</b></div>`).join('');
 function money() {
@@ -222,7 +222,7 @@ export function flush() { if (S.s?.waiting && view !== 'dayend' && !busy && !vie
 export function splash(saved, start) {
   const c = $('#cover'); let mgr = 0, name = 'AOEN Mall';
   const first = () => {
-    c.innerHTML = `<div class="splash"><h1 class="sign">${saved ? esc(S.s.name) : 'AOEN MALL'}</h1><p class="slogan">Xây tầng, mở tiệm, làm chủ cả toà nhà</p><div class="art"><img src="${front('tea')}" alt="" style="width:92%;left:4%"><img src="${pic('cat0')}" alt="" style="height:38%;left:4%"><img src="${pic('cat7')}" alt="" style="height:38%;right:4%;transform:scaleX(-1)"></div><button class="btn" id="go">${saved ? `Chơi tiếp · Ngày ${S.s.day}` : 'Bắt đầu'}</button></div>`;
+    c.innerHTML = `<div class="splash"><h1 class="sign">${saved ? esc(S.s.name) : 'AOEN Mall'}</h1><p class="slogan">Xây tầng, mở tiệm, làm chủ cả toà nhà</p><div class="art"><img src="${pic('cherry')}" alt="" style="width:46%;left:-14%;bottom:6%"><img src="${pic('cherry')}" alt="" style="width:46%;right:-14%;bottom:6%;transform:scaleX(-1)"><img src="${pic('aoen')}" alt="" style="width:88%;left:6%"><img src="${pic('cat0')}" alt="" style="height:36%;left:6%;bottom:-5%"><img src="${pic('cat7')}" alt="" style="height:36%;right:6%;bottom:-5%;transform:scaleX(-1)"></div><button class="btn" id="go">${saved ? `Chơi tiếp · Ngày ${S.s.day}` : 'Bắt đầu'}</button></div>`;
     $('#go').onclick = () => { play('good'); saved ? done() : make(); };
   };
   const make = () => {

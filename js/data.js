@@ -1,17 +1,25 @@
 // Dữ liệu tĩnh của game: kích thước tầng, tiệm, nhân viên, sự cố, nhiệm vụ.
-export const WORLD = { w: 3000, h: 2480 };   // tầng đã mở
-export const RAW = { w: 2600, h: 1463 };     // tầng trống hoặc đang xây
+export const WORLD = { w: 3800, h: 2960 };
 export const ROOM = { w: 900, h: 1200 };     // bên trong một tiệm
-// 10 ô tiệm xếp quanh bốn phía. y là chân tiệm; side: hướng nhìn (f trước, s bên trái, r bên phải, b sau lưng).
+// Toà nhà nhìn chéo: hai dãy tiệm liền vách toả ra từ góc trong cùng, ở giữa là thang máy kính và màn hình lớn.
+// yb: chân tường ở góc trong; flat: nửa bề rộng đoạn tường giữa; sx, sy: một tiệm chạy bao xa theo ngang và dọc.
+// front, fw: mép trước của sảnh (so với yb) và nửa bề rộng đoạn có cổng.
+export const MALL = { cx: 1900, yb: 1120, flat: 150, sx: 320, sy: 160, n: 5, front: 1465, fw: 460, h: 410 };
+const { cx: CX, yb: YB } = MALL, at = (x, y) => ({ x: CX + x, y: YB + y });
+export const wallY = x => YB + Math.max(0, Math.abs(x - CX) - MALL.flat) / 2;
+// Ô chẵn ở dãy trái, ô lẻ ở dãy phải, đánh số từ góc trong ra. x, y: giữa chân cửa.
 // door: chỗ khách bước vào; out: chỗ đứng trước cửa.
-const front = x => ({ x, y: 770, side: 'f', w: 400, sort: 770, door: [x, 772], out: [x, 850] });
-const lft = y => ({ x: 300, y, side: 's', w: 420, sort: y - 100, door: [452, y - 62], out: [580, y - 20] });
-const rgt = y => ({ x: 2700, y, side: 'r', w: 420, sort: y - 100, door: [2548, y - 62], out: [2420, y - 20] });
-const back = x => ({ x, y: 2455, side: 'b', w: 400, sort: 2455, door: [x, 2185], out: [x, 2090] });
-export const SLOTS = [front(690), front(1120), front(1880), front(2310), lft(1340), lft(1880), rgt(1340), rgt(1880), back(960), back(2040)];
+export const SLOTS = Array.from({ length: MALL.n * 2 }, (_, i) => {
+  const side = i % 2 ? 1 : -1, k = i >> 1, x = CX + side * (MALL.flat + (k + .5) * MALL.sx), y = wallY(x);
+  return { x, y, side, k, door: [x - side * 14, y + 14], out: [x - side * 46, y + 92] };
+});
 export const UNITS = SLOTS.length;
-export const LOOP = { l: 690, r: 2310, t: 960, b: 1985 }; // hành lang vòng quanh giếng trời
-export const ENTRY = [{ x: 270, y: 800 }, { x: 1500, y: 790 }, { x: 1500, y: 790 }, { x: 2690, y: 815 }]; // thang máy, cửa chính, thang cuốn
+// hành lang: một vòng khép kín đi sát hai dãy tiệm rồi vòng qua phía cổng
+export const LOOP = [[-160, 180], [160, 180], [1460, 815], [470, 1120], [-470, 1120], [-1460, 815]].map(([x, y]) => [CX + x, YB + y]);
+export const MID = [CX, YB + 640];
+// lối vào: thang máy, hai đầu dãy, cổng chính (chỉ tầng trệt)
+export const ENTRY = [at(0, 62), at(-1655, 808), at(1655, 808), at(0, 1230), at(0, 1230)];
+export const entryOn = fl => fl ? ENTRY.slice(0, 3) : ENTRY;
 
 // Số radian của chu kỳ bước cho mỗi đơn vị cơ thể đi được. Một chu kỳ (hai bước) dài khoảng 161 đơn vị, đo từ độ sải chân trong rig.js.
 export const STEP = .039;
@@ -91,24 +99,24 @@ export const MISSIONS = [
   { id: 'upg', icon: 'i_build', text: n => `Nâng cấp tiệm ${n} lần`, steps: [2, 6, 15, 30, 60, 100], coin: 1400, value: s => s.stats.upgrades },
 ];
 
-// Đồ trang trí trên sàn. y là chân đế. on: 0 chỉ có ở tầng trệt (quảng trường), 1 chỉ có ở tầng trên (giếng trời).
+// Đồ trang trí trên sàn. y là chân đế; flip: lật ngang. on: 0 chỉ có ở tầng trệt (đài phun nước), 1 chỉ có ở tầng trên (giếng trời).
+const both = (k, x, y, w, o = {}) => [{ k, ...at(x, y), w, ...o }, { k, ...at(-x, y), w, ...o, flip: !o.flip }];
 export const PROPS = [
-  { k: 'elevator', x: 270, y: 770, w: 250 }, { k: 'gate', x: 1500, y: 770, w: 290 }, { k: 'escalator', x: 2730, y: 790, w: 290 },
-  { k: 'atrium', x: 1500, y: 1830, w: 1240, on: 1 }, { k: 'tree', x: 925, y: 1165, w: 150, on: 1 }, { k: 'tree', x: 2075, y: 1165, w: 150, on: 1 },
-  { k: 'fountain', x: 1500, y: 1640, w: 560, on: 0 }, { k: 'sofa', x: 1080, y: 1440, w: 230, on: 0 }, { k: 'sofa', x: 1920, y: 1440, w: 230, on: 0 },
-  { k: 'cart', x: 1290, y: 1270, w: 165, on: 0 }, { k: 'ride', x: 1720, y: 1270, w: 170, on: 0 }, { k: 'tree', x: 1000, y: 1780, w: 160, on: 0 }, { k: 'tree', x: 2000, y: 1780, w: 160, on: 0 },
-  { k: 'map', x: 450, y: 800, w: 84 }, { k: 'bench', x: 1260, y: 1905, w: 190 }, { k: 'bench', x: 1740, y: 1905, w: 190 },
-  { k: 'vending', x: 2880, y: 2090, w: 190 }, { k: 'box', x: 130, y: 2060, w: 190 }, 
-  { k: 'tree', x: 90, y: 2460, w: 150 }, { k: 'tree', x: 2910, y: 2460, w: 150 },
+  { k: 'glasslift', ...at(0, 26), w: 200 }, { k: 'luckyfount', ...at(0, 850), w: 560, on: 0 },
+  ...both('blossom', 285, 500, 140, { on: 0 }), ...both('blossom', 400, 900, 140, { on: 0 }), ...both('lamp', 520, 760, 104, { on: 0 }),
+  ...both('planter', 455, 610, 170, { on: 0 }), ...both('benchiso', 255, 1015, 172), ...both('lamp', 1240, 830, 104),
+  { k: 'cart', ...at(-1100, 800), w: 165 }, { k: 'ride', ...at(1100, 800), w: 170 },
+  ...both('palm', 640, 560, 150, { on: 1 }), ...both('palm', 1390, 968, 150), ...both('blossom', 560, 1375, 150),
+  { k: 'palm', ...at(0, 1400), w: 200, on: 1 }, ...both('blossom', 260, 1400, 150, { on: 1 }),
 ];
 export const propsOn = fl => PROPS.filter(p => p.on === undefined || p.on === (fl ? 1 : 0));
 
 // Ghế trên sảnh: mỗi bàn 2 ghế đối diện, mỗi ghế dài 2 chỗ.
 export const CHAIR_DX = 84;
-export const TABLES = [[1330, 2250], [1670, 2250], [1500, 2370], [330, 2210], [540, 2380], [2670, 2210], [2460, 2380]].map(([x, y]) => ({ x, y, w: 128 }));
+export const TABLES = [[700, 700], [720, 900], [930, 800]].flatMap(([x, y]) => [-x, x].map(d => ({ ...at(d, y), w: 132 })));
 export const SEATS = [
   ...TABLES.flatMap((t, i) => [-1, 1].map(d => ({ x: t.x + d * CHAIR_DX, y: t.y + 6, dir: -d, table: i, lift: 0, stand: [t.x + d * (CHAIR_DX + 46), t.y + 2] }))),
-  ...PROPS.filter(p => p.k === 'bench').flatMap(p => [-1, 1].map(d => ({ x: p.x + d * 40, y: p.y + 4, dir: -d, bench: p.x, lift: 38, stand: [p.x + d * 40, p.y + 34] }))),
+  ...PROPS.filter(p => p.k === 'benchiso').flatMap(p => { const f = p.flip ? 1 : -1; return [-1, 1].map(d => ({ x: p.x + d * 36 - f * 8, y: p.y - 44 + d * 18 * -f, dir: f, bench: p.x, lift: 20, stand: [p.x + f * 40 + d * 34, p.y + 26] })); }),
 ];
 
 // Món khách cầm trên tay sau khi mua; EAT là món ăn uống được khi ngồi.
@@ -126,7 +134,7 @@ export const GEAR = {
 };
 
 // ---------- bên trong tiệm ----------
-// Mỗi tiệm: màu tạp dề, quầy nằm bên trái (0) hay phải (1), có bàn ngồi ăn tại chỗ không,
+// Mỗi tiệm: màu chủ đạo (tạp dề, mặt tiền), quầy nằm bên trái (0) hay phải (1), có bàn ngồi ăn tại chỗ không,
 // và 3 nhân viên: [chức danh, mèo, mũ, đồ nghề, động tác]. Người đầu là chủ tiệm, hai người sau tuyển thêm.
 const R = (apron, flip, cafe, ...crew) => ({ apron, flip, cafe, crew: crew.map(([title, cat, hat, tool, act]) => ({ title, cat, hat, tool, act })) });
 export const ROOMS = {
