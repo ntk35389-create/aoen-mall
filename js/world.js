@@ -1,6 +1,7 @@
 // Vẽ một tầng lên canvas và xử lý kéo, chụm hai ngón, lăn chuột.
 import * as D from './data.js';
 import * as M from './sim.js';
+import { setOf } from './menu.js';
 import { DIR } from './choices.js';
 import { drawCat, setImages } from './rig.js';
 import { buildFloor, shopArt, putShop, spotIn, FRONT } from './mall.js';
@@ -103,7 +104,9 @@ function hit(x, y) {
   }
   const { cx: mx0, yb, flat, sx, n, h } = D.MALL, up = D.wallY(x) - y, lx = Math.abs(x - mx0) - flat;
   if (Math.abs(x - mx0) < 115 && y < yb + 34 && y > yb - 330) return ['lift'];
+  if (!S.s.floor && Math.abs(x - mx0) < 150 && y > yb + 330 && y < yb + 800) return ['cat'];
   if (lx > 0 && lx < sx * n && up > -30 && up < h) { const i = Math.floor(lx / sx) * 2 + (x > mx0 ? 1 : 0); return [f.units[i] ? 'shop' : 'empty', i]; }
+  const c = S.crowd[S.s.floor].cats.find(c => c.room < 0 && Math.abs(x - c.x) < 62 && y < c.y + 24 && y > c.y - 250 * M.depth(c.y) * M.HALL); if (c) return ['guest', c.id];
   return null;
 }
 
@@ -128,6 +131,7 @@ function person(key, o) {
 function chair(x, y, dir, d) { const i = img.chair, s = .52 * d; shadow(x, y + 2, 140 * d, .2); cx.save(); cx.translate(x - dir * 10 * d, y); cx.scale(dir * s, s); cx.drawImage(i, -i.width * .52, -i.height); cx.restore(); }
 
 export function draw(dt, hold) {
+  if (S.fresh && (S.fresh.t += dt) > .8) S.fresh = null; if (S.talk && !hold) S.talk.t += dt;
   if (!hold) time += dt; const s = S.s; if (!s || !cx) return;
   if (cam.to) { const k = opt.calm ? 1 : 1 - Math.exp(-dt * 11); cam.x += (cam.to.x - cam.x) * k; cam.y += (cam.to.y - cam.y) * k; cam.z += (cam.to.z - cam.z) * k; if (Math.abs(cam.to.z - cam.z) < .002 && Math.hypot(cam.to.x - cam.x, cam.to.y - cam.y) < 2) { cam.to = null; limit(); } }
   else if (!held && Math.abs(cam.vx) + Math.abs(cam.vy) > 4) { cam.x += cam.vx * dt; cam.y += cam.vy * dt; const f = Math.exp(-dt * 4.5); cam.vx *= f; cam.vy *= f; const [x, y] = [cam.x, cam.y]; limit(); if (x !== cam.x) cam.vx = 0; if (y !== cam.y) cam.vy = 0; }
@@ -182,8 +186,8 @@ function drawFloor(s, f) {
   const w = S.crowd[s.floor], list = [], L = M.lead(); if (L.lvl) carpet(L);
   f.units.forEach((u, i) => { if (u) storefront(s, u, i, w); }); led();
   const sitter = k => { const c = w.seats[k] && w.cats.find(c => c.id === w.seats[k] && c.st === 'sit'); if (c) person(c, { k: c.k, x: c.x, y: c.y, dir: c.dir, ph: c.ph, mode: 'sit', lift: D.SEATS[k].lift, item: c.item, eat: D.EAT.has(c.item) }); };
-  for (const p of [...D.propsOn(s.floor), ...extras(L)]) list.push([p.k === 'luckyfount' ? p.y - 110 : p.k === 'benchiso' ? p.y - 30 : p.y, () => { if (!seen(p.x, p.y, p.w, p.w * 2.4)) return; if (p.k !== 'glasslift') shadow(p.x, p.y, p.w * (p.k === 'lamp' ? .5 : p.k === 'benchiso' || p.k === 'planter' ? .8 : .95), .16); sprite(p.k, p.x, p.y, p.w, p.flip); if (p.k === 'benchiso') D.SEATS.map((q, k) => [q, k]).filter(([q]) => q.bench === p.x).sort((a, b) => a[0].y - b[0].y).forEach(([, k]) => sitter(k)); }]);
-  D.TABLES.forEach((t, i) => list.push([t.y, () => {
+  for (const p of [...D.propsOn(s.floor).filter(p => M.hasProp(s.floor, p.k)).map(drop), ...extras(L)]) list.push([p.k === 'luckyfount' ? p.y - 110 : p.k === 'benchiso' ? p.y - 30 : p.y, () => { if (!seen(p.x, p.y, p.w, p.w * 2.4)) return; if (p.k !== 'glasslift') shadow(p.x, p.y, p.w * (p.k === 'lamp' ? .5 : p.k === 'benchiso' || p.k === 'planter' ? .8 : .95), .16); sprite(p.k, p.x, p.y - (p.up || 0), p.w, p.flip); if (p.k === 'benchiso') D.SEATS.map((q, k) => [q, k]).filter(([q]) => q.bench === p.x).sort((a, b) => a[0].y - b[0].y).forEach(([, k]) => sitter(k)); }]);
+  if (f.fit.seat) D.TABLES.forEach((t, i) => list.push([t.y, () => {
     const d = M.depth(t.y) * M.HALL; D.SEATS.forEach((q, k) => { if (q.table === i) { chair(q.x, q.y, q.dir, d); sitter(k); } });
     shadow(t.x, t.y + 12, 70); sprite('round', t.x, t.y + 14, t.w);
   }]));
@@ -199,7 +203,7 @@ function drawFloor(s, f) {
     if (press?.[1] === i && press[0] === 'shop') glow(q);
   });
   for (const [i, k] of M.pairsOn(s.floor)) { const a = D.SLOTS[i], b = D.SLOTS[k]; heart((a.x + b.x) / 2, (a.y + b.y) / 2 - D.MALL.h + 60 + bob(2.4, 3, i), fs(24, 10)); }
-  if (L.lvl > 1) garland(L); feelings(s, w);
+  if (L.lvl > 1) garland(L); feelings(s, w); if (!s.floor) fortune(); chat(w);
   if (press?.[0] === 'empty') glow(D.SLOTS[press[1]]);
   const next = f.units.findIndex(u => !u); if (next >= 0 && s.money >= 2000 * D.FLOOR_MULT[s.floor]) { const q = D.SLOTS[next]; pill('+ Mở tiệm', q.x, q.y - 40 + bob(3, 4), '#FFE88A', '#FFB62B', '#3D4F5F', fs(27, 12)); }
   if (press?.[0] === 'lift') { cx.fillStyle = 'rgba(255,255,255,.38)'; rr(D.MALL.cx - 100, D.MALL.yb - 420, 200, 440, 60); cx.fill(); }
@@ -233,6 +237,24 @@ function garland(L) {
       else { const g = cx.createRadialGradient(x, y + 24, 2, x, y + 24, 38); g.addColorStop(0, 'rgba(255,232,150,.95)'); g.addColorStop(1, 'rgba(255,232,150,0)'); cx.fillStyle = g; cx.beginPath(); cx.arc(x, y + 24, 38, 0, 7); cx.fill(); cx.fillStyle = '#FFF8DC'; cx.beginPath(); cx.ellipse(x, y + 22, 9, 13, 0, 0, 7); cx.fill(); cx.fillStyle = b; cx.fillRect(x - 6, y + 4, 12, 7); }
     }
   }
+}
+/** Đồ vừa mua rơi nhẹ từ trên xuống chỗ của nó. */
+function drop(p) { const n = S.fresh; if (!n || opt.calm || n.fl !== S.s.floor || setOf(p.k) !== n.k) return p; const q = clamp(n.t / .55, 0, 1); return { ...p, up: 260 * (1 - q) * (1 - q) + Math.sin(q * Math.PI) * 14 }; }
+/** Trên đầu mèo vàng: vòng tròn đầy dần theo lượt mua, đầy thì hiện hộp quà. */
+function fortune() {
+  const l = S.s.luck, x = D.MALL.cx, y = D.MALL.yb + 398; if (!seen(x, y, 300, 200)) return;
+  if (l.pick) return pill('🎁 Món mới', x, y + bob(3, 6), '#FFE88A', '#FFB62B', '#3D4F5F', fs(29, 13));
+  const r = fs(27, 13); cx.lineWidth = r * .3; cx.fillStyle = 'rgba(255,255,255,.95)'; cx.beginPath(); cx.arc(x, y, r * 1.25, 0, 7); cx.fill(); cx.strokeStyle = '#EFE6CF'; cx.beginPath(); cx.arc(x, y, r * .85, 0, 7); cx.stroke();
+  cx.strokeStyle = '#F29A1F'; cx.lineCap = 'round'; cx.beginPath(); cx.arc(x, y, r * .85, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * clamp(l.n / l.need, .02, 1)); cx.stroke(); cx.lineCap = 'butt';
+  cx.font = `${r * .95}px ${EMOJI}`; cx.textAlign = 'center'; cx.textBaseline = 'middle'; cx.fillStyle = '#000'; cx.fillText('🎁', x, y + r * .06);
+}
+/** Lời của vị khách vừa được chạm vào. */
+function chat(w) {
+  const t = S.talk; if (!t) return; const c = w.cats.find(c => c.id === t.id && c.room < 0); if (!c || t.fl !== S.s.floor || t.t > 4) { S.talk = null; return; }
+  const z = fs(23, 13.5); cx.font = `700 ${z}px Nunito`; const lines = [''], max = z * 11; for (const q of t.text.split(' ')) { const l = lines.at(-1); if (l && cx.measureText(l + ' ' + q).width > max) lines.push(q); else lines[lines.length - 1] = l ? l + ' ' + q : q; }
+  const bw = Math.max(...lines.map(l => cx.measureText(l).width)) + z * 1.5, bh = lines.length * z * 1.25 + z * .9, half = W / 2 / cam.z, x = clamp(c.x, cam.x - half + bw / 2 + 8, cam.x + half - bw / 2 - 8), foot = c.y - 250 * M.depth(c.y) * M.HALL, y = foot - z * .5 - bh;
+  cx.globalAlpha = clamp((4 - t.t) * 3, 0, 1); cx.fillStyle = '#fff'; cx.strokeStyle = '#9BCEE8'; cx.lineWidth = 3 / cam.z; rr(x - bw / 2, y, bw, bh, z * .8); cx.fill(); cx.stroke(); cx.beginPath(); cx.moveTo(c.x - z * .35, y + bh - 2); cx.lineTo(c.x, foot); cx.lineTo(c.x + z * .35, y + bh - 2); cx.fill();
+  cx.fillStyle = '#344351'; cx.textAlign = 'center'; cx.textBaseline = 'middle'; lines.forEach((l, i) => cx.fillText(l, x, y + z * 1.1 + i * z * 1.25)); cx.globalAlpha = 1;
 }
 const EMOJI = '"Apple Color Emoji","Noto Color Emoji","Segoe UI Emoji",sans-serif';
 /** Cảm xúc trên đầu mèo: cả sảnh phản ứng ngay sau một lựa chọn, ngày thường thì lác đác vài bạn theo mức khách vui. */

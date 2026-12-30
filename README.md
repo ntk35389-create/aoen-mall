@@ -1,4 +1,4 @@
-# AOEN Mall (bản thử 1.2)
+# AOEN Mall (bản thử 1.3)
 
 Game mèo quản lý trung tâm thương mại, chạy trên trình duyệt, tối ưu cho iPhone.
 
@@ -9,6 +9,9 @@ Trung tâm tự chạy: khách tự vào mua, tiền tự về ví. Bạn mở t
 - **Ba chỉ số:** khách vui (khách tới đông hay vắng), chất lượng hàng (giá bán và tiền nhập), nhân viên (bán nhanh hay chậm, chán quá thì bỏ việc).
 - **Nhu cầu thị trường:** bốn ngành hàng lên xuống theo đợt, tin tức báo trước (đúng khoảng 3 trên 4 lần). Vài tuần có một mùa lễ hoặc mùa ế, báo trước 3 ngày.
 - **Đầu tư:** mua bán cổ phiếu của bốn công ty gắn với bốn ngành, nhận cổ tức mỗi tối; hùn vốn với cơ hội thắng và tiền lời lỗ ghi rõ; mỗi tiệm có lãi mỗi ngày, số ngày hoàn vốn và bán lại được.
+- **Mèo vàng:** khách mua đủ lượt thì mèo vàng ở tầng 1 cho chọn một trong ba món mới. Có 72 món, giữ mãi kể cả khi sang chi nhánh.
+- **Sửa sang sảnh:** mỗi tầng có bốn bộ đồ (cây, bàn ghế, đèn, xe kẹo và thú nhún), mua gì hiện ra nấy và có tác dụng thật.
+- **Việc nên làm:** luôn có một đích ngắn kèm thưởng. Chạm vào khách để nghe họ nghĩ gì.
 - **Cổ đông:** cứ 10 ngày giá trị công ty phải đạt mục tiêu. Đạt thì chọn thưởng lâu dài, trượt thì chọn cách chịu phạt.
 - **44 tình huống:** có mốc cố định (đủ 4 tiệm, 7 tiệm, lên tầng 2...), có chuyện bất ngờ, có hậu quả tới sau vài ngày.
 - **Bốn hướng phát triển:** Sang trọng, Bình dân, Vui chơi, Xanh sạch. Đủ 3, 7, 12 điểm thì lên cấp: sảnh đổi thảm, dây trang trí, đồ vật, màn hình lớn và có lợi thế riêng.
@@ -34,6 +37,7 @@ GitHub Pages lấy thẳng từ nhánh `main`. Bật một lần ở **Settings 
 - `js/mall.js`: dựng toà nhà nhìn chéo: mặt tiền từng tiệm, cửa cuốn khi chưa mở, các tầng lan can kính.
 - `js/choices.js`: các tình huống, lựa chọn và bốn hướng phát triển. Thêm tình huống mới ở đây.
 - `js/market.js`: nhu cầu bốn ngành, mùa, giá cổ phiếu, tin tức và các vụ hùn vốn.
+- `js/menu.js`: món mới của từng tiệm, đồ sảnh và danh sách việc nên làm.
 - `js/sim.js`: khách đi lại, thu chi, thuế, vay, chỉ số, tình huống, chi nhánh, lưu game và đọc bản lưu cũ.
 - `js/world.js`: vẽ tầng, kéo, chụm hai ngón.
 - `js/rig.js`: mèo ghép từ bộ phận rời (đầu, thân, đuôi, tay hai khúc, chân hai khúc) và các tư thế; `js/rigdata.js` chứa toạ độ khớp

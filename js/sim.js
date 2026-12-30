@@ -2,6 +2,7 @@
 import * as D from './data.js';
 import { CARDS, DIR_AT } from './choices.js';
 import * as K from './market.js';
+import { DISH, KIND, HAPPY_MAX, FIT, FITS, FIT_MULT, setOf, JOBS } from './menu.js';
 
 export const KEY = 'meo-mall-save-1';
 const rnd = (a, b) => a + Math.random() * (b - a);
@@ -14,7 +15,7 @@ export const S = { s: null, crowd: [], fx: [], say: null, room: null, cam: null,
 export const on = fn => S.listeners.push(fn);
 const emit = (type, data) => S.listeners.forEach(f => f(type, data));
 
-const newFloor = () => ({ state: 'none', theme: null, units: Array(D.UNITS).fill(null), left: 0, total: 0 });
+const newFloor = () => ({ state: 'none', theme: null, units: Array(D.UNITS).fill(null), left: 0, total: 0, fit: {} });
 const newShop = id => ({ id, up: { machine: 0, seats: 0, decor: 0 }, crew: 1, today: 0, last: 0, served: 0 });
 
 export function newGame(mgr = 0, name = 'AOEN Mall') {
@@ -23,7 +24,7 @@ export function newGame(mgr = 0, name = 'AOEN Mall') {
   floors[0].units[0] = newShop('apple'); floors[0].units[1] = newShop('donut');
   S.s = {
     v: 1, rules: 5, mgr, name, branch: 1, cityId: 0, book: {}, gift: { day: today(), streak: 0 }, money: D.START_MONEY, floor: 0,
-    floors, stats: { served: 0, earned: 0 }, sound: true, coach: 0, saved: Date.now(), ...newBooks(),
+    floors, stats: { served: 0, earned: 0 }, sound: true, coach: 0, saved: Date.now(), ...newBooks(), menu: {}, luck: { n: 0, need: 10 }, jobs: {}, did: {},
   };
   setGoal();
   S.say = null; resetCrowd();
@@ -44,6 +45,12 @@ function migrate(d) {
   for (const k of ['mgr', 'name', 'cityId', 'book', 'gift', 'money', 'floor', 'floors', 'sound', 'calm', 'text', 'saved']) if (d[k] !== undefined) keep[k] = d[k];
   return keep;
 }
+/** Bản lưu trước 1.3: sảnh nào đang mở thì giữ nguyên đồ đang có, việc đã làm rồi thì coi như xong nhưng không trả thưởng dồn. */
+function furnish(s) {
+  s.menu ||= {}; s.luck ||= { n: 0, need: 10 }; s.did ||= {}; const old = !s.jobs; s.jobs ||= {};
+  for (const f of s.floors) f.fit ||= f.state === 'none' ? {} : Object.fromEntries(FITS.map(k => [k, 1]));
+  if (old) for (const j of JOBS) if (jobDone(j)) s.jobs[j.id] = 1;
+}
 export function resetCrowd() { S.crowd = D.FLOORS.map(() => ({ cats: [], next: 1, q: Array(D.UNITS).fill(0).map(() => []), rs: Array(D.UNITS).fill(0).map(() => [null, null, null, null]), serve: Array(D.UNITS).fill(0), seats: Array(D.SEATS.length).fill(null) })); S.fx = []; if (S.room) makeCrew(); }
 
 export function save() {
@@ -56,7 +63,7 @@ export function load() {
     const d = JSON.parse(localStorage.getItem(KEY));
     if (!d || d.v !== 1 || !Array.isArray(d.floors)) return false;
     for (const f of d.floors) { while (f.units.length < D.UNITS) f.units.push(null); for (const u of f.units) if (u) u.crew ||= 1; } // bản lưu cũ chỉ có 6 ô
-    S.s = migrate(d); S.s.book ||= {}; S.s.gift ||= { day: '', streak: 0 }; S.s.cityId ??= (S.s.branch - 1) % D.CITY.length; if (!S.s.goal) setGoal(); resetCrowd(); return true;
+    S.s = migrate(d); S.s.book ||= {}; S.s.gift ||= { day: '', streak: 0 }; S.s.cityId ??= (S.s.branch - 1) % D.CITY.length; if (!S.s.goal) setGoal(); furnish(S.s); resetCrowd(); return true;
   } catch { return false; }
 }
 export const wipe = () => { try { localStorage.removeItem(KEY); } catch { /* bỏ qua */ } S.s = null; };
@@ -94,15 +101,17 @@ export const rate = k => clamp(S.s.pol[k] * S.s.perk[k] * S.s.temp.reduce((n, e)
 /** Giá gốc của một món, chưa tính chính sách. */
 export const basePrice = (u, fl) => D.SHOP[u.id].rate / 1.03 * D.FLOOR_PRICE[fl] * branchBonus();
 export const price = (u, fl) => Math.round(basePrice(u, fl) * (1 + .08 * u.up.decor) * (S.s.floors[fl].theme === D.SHOP[u.id].theme ? D.MATCH : 1)
-  * (1 + pairBonus() * partners(fl, S.s.floors[fl].units.indexOf(u)).length) * (D.CITY[S.s.cityId].hot?.includes(u.id) ? 1.5 : 1) * bookBonus() * K.demand(S.s.mk, D.SHOP[u.id].theme) * (.7 + S.s.q / 166) * rate('p') * (1 + dirBonus('lux', .04) + dirBonus('fam', .05)));
+  * (1 + pairBonus() * partners(fl, S.s.floors[fl].units.indexOf(u)).length) * (D.CITY[S.s.cityId].hot?.includes(u.id) ? 1.5 : 1) * bookBonus() * K.demand(S.s.mk, D.SHOP[u.id].theme) * (.7 + S.s.q / 166) * rate('p') * (1 + dirBonus('lux', .04) + dirBonus('fam', .05)) * (1 + (knows(u.id, 0) ? KIND[0].p : 0)) * (S.s.floors[fl].fit.lamp ? 1 + FIT.lamp.p : 1));
 /** Tiền nhập lại một món vừa bán. */
 export const goods = (u, fl) => basePrice(u, fl) * D.GOODS * (.55 + S.s.q / 111) * rate('s') * (1 - dirBonus('eco', .12));
 const round10 = n => Math.round(n / 10) * 10;
 export const wage = (u, fl) => round10(basePrice(u, fl) * D.WAGE * rate('g'));
 /** Mất mấy giây để bán xong một món. */
-export const serveTime = u => D.SERVE / (1 + D.CREW_SPEED * (u.crew - 1)) / (1 + .08 * u.up.machine) / (.6 + S.s.mood / 125) / (1 + dirBonus('pop', .17));
+export const serveTime = u => D.SERVE / (1 + D.CREW_SPEED * (u.crew - 1)) / (1 + .08 * u.up.machine) / (1 + (knows(u.id, 1) ? KIND[1].v : 0)) / (.6 + S.s.mood / 125) / (1 + dirBonus('pop', .17));
 /** Đông hay vắng so với bình thường. */
 export const traffic = () => (.2 + S.s.happy / 62) * rate('t') * (1 + dirBonus('pop', .17));
+/** Đồ trên sảnh của tầng làm khách ghé tầng đó đông hơn. */
+export const pull = fl => { const k = S.s.floors[fl].fit; return 1 + (k.seat ? FIT.seat.c : 0) + (k.play ? FIT.play.c : 0); };
 export const queueMax = 3;
 const each = f => S.s.floors.forEach((F, fl) => F.units.forEach((u, i) => { if (u) f(u, fl, i); }));
 const sum = f => { let n = 0; each((u, fl, i) => { n += f(u, fl, i); }); return n; };
@@ -131,7 +140,7 @@ export function forecast() {
 /** Doanh thu một ngày bình thường, dùng để đo các khoản trong tình huống. */
 export const dayGross = () => Math.max(1200, sum(shopGross));
 /** Một tiệm bán được khoảng bao nhiêu mỗi ngày với lượng khách hiện tại. */
-const shopGross = (u, fl) => { const want = 5.6 * D.DAY / 60 * traffic(); return price(u, fl) * .84 * want / Math.cbrt(1 + (want * serveTime(u) / D.DAY) ** 3); };
+const shopGross = (u, fl) => { const want = 5.6 * D.DAY / 60 * traffic() * pull(fl); return price(u, fl) * .84 * want / Math.cbrt(1 + (want * serveTime(u) / D.DAY) ** 3); };
 /** Lãi mỗi ngày của một tiệm, chưa tính mặt bằng và thuế. */
 export const shopNet = (u, fl) => { const g = shopGross(u, fl); return g * (1 - goods(u, fl) / price(u, fl)) - u.crew * wage(u, fl); };
 /** Ước tính cho tiệm chưa mở. */
@@ -143,7 +152,7 @@ export const estNet = () => Math.round(sum(shopNet) - rent());
 /** Tiền, tiệm, tầng, nâng cấp, cổ phiếu và vốn đang góp, trừ nợ. Mở tiệm không làm giá trị tụt: tiền chỉ đổi thành tài sản. */
 export function value() {
   const s = S.s; let n = s.money + K.stocks(s.mk) + s.mk.bets.reduce((a, b) => a + b.n, 0) - s.loans.reduce((a, l) => a + l.n, 0);
-  s.floors.forEach((f, i) => { if (f.state !== 'none') n += D.FLOORS[i].cost; });
+  s.floors.forEach((f, i) => { if (f.state !== 'none') n += D.FLOORS[i].cost; for (const k in f.fit) n += fitCost(i, k); });
   each((u, fl) => { n += shopCost(fl, u.id); for (const id in u.up) for (let k = 0; k < u.up[id]; k++) n += upCost({ id: u.id, up: { [id]: k } }, id, fl); }); return Math.round(n);
 }
 export const rank = (v = value()) => D.RANKS.findLast(r => v >= r[0])[1];
@@ -160,7 +169,7 @@ export function sellShop(fl, i) {
 export const quote = k => K.quote(S.s.mk, k), held = k => K.held(S.s.mk, k), stocks = () => K.stocks(S.s.mk), heat = k => K.demand(S.s.mk, k);
 /** Mỗi lần mua khoảng một phần năm số tiền đang có, làm tròn, không quá mức cho phép với một công ty. */
 export function lotSize(k) { const s = S.s, room = Math.max(0, value() * K.CAP - held(k)), n = Math.min(s.money, room, Math.max(500, s.money * .2)), r = n >= 20000 ? 5000 : n >= 5000 ? 1000 : n >= 1000 ? 500 : 100; return Math.floor(n / r) * r; }
-export function buyStock(k, n = lotSize(k)) { if (!K.CO[k]) return fail('Không có công ty này'); if (n < 100) return fail(S.s.money < 100 ? 'Không đủ xu để mua' : 'Đã giữ đủ nhiều công ty này rồi'); if (!pay(n)) return poor(n); K.buy(S.s.mk, k, n); save(); return { ok: true, n }; }
+export function buyStock(k, n = lotSize(k)) { if (!K.CO[k]) return fail('Không có công ty này'); if (n < 100) return fail(S.s.money < 100 ? 'Không đủ xu để mua' : 'Đã giữ đủ nhiều công ty này rồi'); if (!pay(n)) return poor(n); K.buy(S.s.mk, k, n); S.s.did.stock = 1; save(); return { ok: true, n }; }
 export function sellStock(k, part = 1) { if (!S.s.mk.hold[k]) return fail('Chưa giữ công ty này'); const cost = S.s.mk.hold[k].cost * part, n = K.sell(S.s.mk, k, part); S.s.money += n; save(); return { ok: true, n, gain: Math.round(n - cost) }; }
 
 // ---------- xây tiếp ----------
@@ -276,7 +285,7 @@ export function decide(i) {
   if (e.owe) { s.skips = Math.min(5, (s.skips || 0) + 1); s.loans.push({ n: e.owe, due: s.day + 1 }); } // khất càng nhiều lần thì nhân viên càng giận
   if (e.clear) { s.loans = []; s.money = Math.max(s.money, D.START_MONEY); }
   if (e.bet && pay(e.bet.n)) { s.mk.bets.push({ ...e.bet, due: s.day + e.bet.days - 1 }); s.dealt = s.day; }
-  if (e.buy) { const n = Math.min(e.buy.n, s.money); if (pay(n)) K.buy(s.mk, e.buy.k, n); }
+  if (e.buy) { const n = Math.min(e.buy.n, s.money); if (pay(n)) { K.buy(s.mk, e.buy.k, n); s.did.stock = 1; } }
   if (e.off) s.money += K.sell(s.mk, e.off.k, e.off.part);
   if (e.dump) for (const x of K.KEYS) s.money += K.sell(s.mk, x);
   if (e.sell) { s.floors[e.sell.fl].units[e.sell.i] = null; s.money += e.sell.v; clearUnit(e.sell.fl, e.sell.i); }
@@ -319,7 +328,7 @@ function settle(forced) {
   const guest = visitor(); s.today = { sold: 0, goods: 0, count: 0, lost: 0 }; s.clock = 0;
   const done = s.mk.bets.filter(x => x.due <= s.day).map(x => { const win = Math.random() < x.win, got = Math.round(x.n * (win ? x.up : x.dn)); s.money += got; return { ...x, win, got }; }); s.mk.bets = s.mk.bets.filter(x => x.due > s.day);
   const had = s.mk.season; K.step(s.mk); s.day++; if (!s.mk.season && s.mk.wait === K.SEASON.warn) { s.later.push({ day: s.day, id: s.mk.dir > 0 ? 'boomsoon' : 'slumpsoon' }); s.askIn = Math.min(s.askIn, 5); }
-  if (s.day > s.goal.day) { const win = value() >= s.goal.need; s.wins = win ? s.wins + 1 : Math.max(0, s.wins - 1); s.later.push({ day: s.day, id: win ? 'boardok' : 'boardbad' }); s.askIn = Math.min(s.askIn, 3); setGoal(win ? 1 : D.GOAL.ease); }
+  if (s.day > s.goal.day) { const win = value() >= s.goal.need; if (win) s.did.goals = (s.did.goals || 0) + 1; s.wins = win ? s.wins + 1 : Math.max(0, s.wins - 1); s.later.push({ day: s.day, id: win ? 'boardok' : 'boardbad' }); s.askIn = Math.min(s.askIn, 3); setGoal(win ? 1 : D.GOAL.ease); }
   if (value() < 0 && !s.later.some(x => x.id === 'broke')) { s.later.unshift({ day: s.day, id: 'broke' }); s.askIn = Math.min(s.askIn, 2); }
   emit('day', { day: s.day - 1, net, tax: b.taxNow, loans: b.loans, quit, guest, done, season: s.mk.season && !had ? s.mk.season.dir : 0 }); save();
 }
@@ -328,7 +337,7 @@ export const lostShare = () => { const { count, lost } = S.s.today; return count
 /** Mức mà khách vui và nhân viên sẽ trôi về nếu giữ nguyên cách làm. */
 export function targets() {
   const s = S.s, n = Math.max(1, shopCount()), seats = sum(u => u.up.seats) / n;
-  return { happy: clamp(52 + (s.q - 50) * .6 - (rate('p') - 1) * 150 + seats * 3 + s.base + dirBonus('fam', 8) - lostShare() * 45, 5, 98), mood: clamp(56 + (rate('g') - 1) * 130 - (rate('t') - 1) * 25, 5, 98) };
+  return { happy: clamp(52 + (s.q - 50) * .6 - (rate('p') - 1) * 150 + seats * 3 + s.base + dirBonus('fam', 8) + charm() - lostShare() * 45, 5, 98), mood: clamp(56 + (rate('g') - 1) * 130 - (rate('t') - 1) * 25, 5, 98) };
 }
 /** Nhân viên chán quá thì nghỉ, chỉ những người tuyển thêm. */
 function leaver() { let who = null; each((u, fl) => { if (u.crew > 1 && !who) { u.crew--; who = { id: u.id, fl }; } }); if (who && S.room) makeCrew(); return who; }
@@ -343,8 +352,55 @@ function visitor(rng = Math.random) {
 export function newBranch(cityId = (S.s.cityId + 1) % D.CITY.length) {
   const old = S.s; if (!branchReady()) return fail(`Cần đủ 5 tầng và ${D.SHOPS_BRANCH} tiệm`);
   if (!D.CITY[cityId] || cityId === old.cityId) return fail('Chọn thành phố khác');
-  const s = newGame(old.mgr, old.name); Object.assign(s, { branch: old.branch + 1, cityId, book: old.book, gift: old.gift, sound: old.sound, calm: old.calm, text: old.text, coach: 99 });
+  const s = newGame(old.mgr, old.name); Object.assign(s, { branch: old.branch + 1, cityId, book: old.book, gift: old.gift, menu: old.menu, jobs: old.jobs, did: old.did, sound: old.sound, calm: old.calm, text: old.text, coach: 99 });
   S.room = null; save(); return { ok: true };
+}
+
+// ---------- mèo vàng và món mới ----------
+/** Tiệm loại này đã có món thứ k chưa. Món đi theo tên tiệm: mở tiệm đó ở tầng nào cũng có, sang chi nhánh vẫn còn. */
+export const knows = (id, k) => !!S.s.menu[id]?.includes(k);
+export const dishCount = () => Object.values(S.s.menu).reduce((n, l) => n + l.length, 0);
+const charm = () => Math.min(HAPPY_MAX, Object.values(S.s.menu).filter(l => l.includes(2)).length * KIND[2].h) + S.s.floors.reduce((n, f) => n + (f.fit.tree ? FIT.tree.h : 0), 0);
+/** Mỗi lượt mua là một đồng xu cho mèo vàng. Đủ xu thì mèo đợi, không gom thêm cho tới khi bạn chọn món. */
+function feed() { const l = S.s.luck; if (l.pick) return; if (++l.n >= l.need) l.pick = offer(); if (!l.pick?.length) delete l.pick; }
+/** Ba món gợi ý: ba kiểu khác nhau, ưu tiên ba tiệm khác nhau trong số tiệm đang mở. */
+function offer() {
+  const ids = [...new Set(S.s.floors.flatMap(f => f.units.filter(Boolean).map(u => u.id)))], out = [];
+  for (const k of [0, 1, 2]) { const l = ids.filter(id => !knows(id, k)), fresh = l.filter(id => !out.some(o => o[0] === id)); if (l.length) out.push([pick(fresh.length ? fresh : l), k]); } return out;
+}
+export const luckReady = () => !!S.s.luck.pick;
+/** Lãi mỗi ngày thêm khoảng bao nhiêu nếu có món này. */
+export function dishGain(id, k) { const a = estNet(), m = S.s.menu, h = S.s.happy; S.s.menu = { ...m, [id]: [...(m[id] || []), k] }; if (k === 2) S.s.happy += KIND[2].h; const b = estNet(); S.s.menu = m; S.s.happy = h; return b - a; }
+export function takeDish(i) {
+  const l = S.s.luck, d = l.pick?.[i]; if (!d) return fail('Mèo vàng chưa gom đủ'); const [id, k] = d; (S.s.menu[id] ||= []).push(k);
+  S.s.luck = { n: 0, need: Math.round(Math.max(12, shopCount() * 7) + dishCount() * .8) }; save(); return { ok: true, id, k, name: DISH[id][k] };
+}
+
+// ---------- đồ sảnh ----------
+export const fitCost = (fl, k) => round100(FIT[k].cost * FIT_MULT[fl]);
+export const hasProp = (fl, k) => { const id = setOf(k); return !id || !!S.s.floors[fl].fit[id]; };
+/** Lãi mỗi ngày thêm khoảng bao nhiêu nếu sắm bộ này, để biết bao lâu thì hoàn vốn. */
+export function fitGain(fl, k) { const f = S.s.floors[fl], a = estNet(), h = S.s.happy; f.fit = { ...f.fit, [k]: 1 }; if (FIT[k].h) S.s.happy += FIT[k].h; const b = estNet(); f.fit = { ...f.fit }; delete f.fit[k]; S.s.happy = h; return b - a; }
+export function buyFit(fl, k) {
+  const f = S.s.floors[fl]; if (f?.state !== 'open' || !FIT[k]) return fail('Tầng này chưa sửa sang được'); if (f.fit[k]) return fail('Sảnh này có rồi');
+  const c = fitCost(fl, k); if (!pay(c)) return poor(c); f.fit[k] = 1; S.fresh = { fl, k, t: 0 }; return ok();
+}
+
+// ---------- việc nên làm ----------
+const tally = () => { const s = S.s, open = s.floors.filter(f => f.state === 'open'); return { shops: shopCount(), fits: s.floors.reduce((n, f) => n + Object.keys(f.fit).length, 0), full: open.filter(f => FITS.every(k => f.fit[k])).length, dishes: dishCount(), extra: crewCount() - shopCount(), pairs: open.reduce((n, f) => n + pairsOn(s.floors.indexOf(f)).length, 0), stock: s.did.stock || 0, goals: s.did.goals || 0, ups: sum(u => u.up.machine + u.up.seats + u.up.decor), floors: open.length, book: bookCount() }; };
+const jobDone = j => j.v(tally()) >= j.n;
+/** Ba việc kế tiếp; việc xong mà chưa nhận thưởng đứng đầu. */
+export function todo(n = 3) { const c = tally(), l = JOBS.filter(j => !S.s.jobs[j.id]).map(j => ({ ...j, have: Math.min(j.n, j.v(c)), done: j.v(c) >= j.n, coins: worth(j.pay * D.JOB_PAY) })); return [...l.filter(j => j.done), ...l.filter(j => !j.done)].slice(0, n); }
+export function claimJob(id) { const j = todo(99).find(x => x.id === id); if (!j?.done) return fail('Việc này chưa xong'); S.s.jobs[id] = 1; S.s.money += j.coins; save(); return { ok: true, coins: j.coins }; }
+
+/** Khách này đang nghĩ gì: lời nói lấy từ tình hình thật nên cũng là gợi ý. */
+export function thought(c) {
+  const s = S.s, f = s.floors[s.floor], n = s.mk.news, out = []; if (c.lost) return 'Đông quá, để lần sau vậy!';
+  if (!f.fit.seat) out.push('Mỏi chân quá, có ghế ngồi thì hay.'); if (!f.fit.tree) out.push('Sảnh hơi trống, thêm cây sẽ đẹp.');
+  if (rate('p') > 1.15) out.push('Dạo này giá hơi cao nha.'); if (s.q < 40) out.push('Hàng dạo này không bền lắm.'); if (s.q > 65) out.push('Hàng ở đây tốt thật.');
+  if (n) out.push(`Nghe nói ${K.CO[n.k].of} sắp ${n.dir > 0 ? 'đông khách' : 'vắng khách'} đó.`); if (s.mk.season) out.push(s.mk.season.dir > 0 ? 'Mùa lễ vui ghê!' : 'Mùa này mình tiêu ít thôi.');
+  const w = f.units.filter(Boolean).flatMap(u => D.likes(u.id)).filter(id => !f.units.some(u => u?.id === id)); if (w.length) out.push(`Giá mà ở đây có ${D.SHOP[pick(w)].name}.`);
+  if (c.item) out.push('Mua được món ưng quá!'); if (s.happy > 66) out.push('Mai mình rủ bạn tới nữa.'); if (!out.length) out.push('Đi dạo chút cho vui.'); return pick(out);
 }
 
 // ---------- quà mỗi ngày ----------
@@ -428,7 +484,7 @@ function step(c, dt) {
 }
 function tickFloor(fl, dt) {
   const s = S.s, f = s.floors[fl], w = S.crowd[fl]; if (f.state !== 'open') return;
-  const come = f.units.filter(Boolean).length / 18 * (f.theme === 'food' ? 1.1 : 1) * traffic();
+  const come = f.units.filter(Boolean).length / 18 * (f.theme === 'food' ? 1.1 : 1) * traffic() * pull(fl);
   if (Math.random() < come * dt) spawn(fl);
 
   f.units.forEach((u, i) => {
@@ -437,7 +493,7 @@ function tickFloor(fl, dt) {
       w.serve[i] += dt;
       if (w.serve[i] >= serveTime(u)) {
         w.serve[i] = 0; q.shift(); q.forEach((c, j) => { c.path = [R.queue(j)]; });
-        const add = price(u, fl); s.money += add; s.stats.earned += add; u.today += add; u.served++; s.stats.served++;
+        const add = price(u, fl); s.money += add; s.stats.earned += add; u.today += add; u.served++; feed(); s.stats.served++;
         s.today.sold += add; s.today.count++; s.today.goods += goods(u, fl);
         head.buys++; head.last = i; head.item = D.GOOD[u.id] || 'bag'; head.joy = .9;
         const free = R.seats.map((v, k) => w.rs[i][k] ? -1 : k).filter(k => k >= 0);
@@ -459,7 +515,7 @@ function tickFloor(fl, dt) {
     else if (c.st === 'chair') { c.t -= dt; if (c.t <= 0) { w.rs[c.room][c.seat] = null; [c.x, c.y] = R.seats[c.seat].stand; c.seat = undefined; if (D.EAT.has(c.item)) c.item = null; c.st = 'exit'; c.fed = true; walkIn(c, ...DOOR); } }
     else if (c.st === 'exit') { // trở ra sảnh
       const p = D.SLOTS[c.room]; c.room = -1; [c.x, c.y] = p.door;
-      const r = Math.random(), free = w.seats.map((v, k) => v ? -1 : k).filter(k => k >= 0);
+      const r = Math.random(), free = f.fit.seat ? w.seats.map((v, k) => v ? -1 : k).filter(k => k >= 0) : [];
       if (c.lost) leave(c, fl);
       else if (!c.fed && r < .35 && free.length) { const k = pick(free); w.seats[k] = c.id; c.seat = k; c.st = 'toSeat'; go(c, ...D.SEATS[k].stand); }
       else if (r < (f.theme === 'fun' ? .85 : .65) && c.buys < 3) choose(fl, c); else leave(c, fl);

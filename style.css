@@ -178,3 +178,7 @@ body:has(#panel .sheet) #toast{top:auto;bottom:calc(var(--sb,0px) + 92px)}
 .tabs b.pos,.tabs b.neg{font-size:12px}.tabs .on b{color:#fff}.slot small.net{display:block;font-size:12.5px}.slot small.net.pos{color:#0A7557}.slot small.net.neg{color:#C22F45}
 @media(max-width:370px){.menu .tag,.menu .on .tag{font-size:11.5px;letter-spacing:-.2px}}
 .time{position:relative}.time em{position:absolute;left:0;right:0;bottom:100%;font:14px/1 "Apple Color Emoji","Noto Color Emoji","Segoe UI Emoji",sans-serif;font-style:normal}
+/* việc nên làm, món mới, đồ sảnh */
+.job{position:absolute;left:12px;bottom:calc(var(--sb) + 80px);display:flex;align-items:center;gap:9px;max-width:calc(100% - 24px);min-height:44px;padding:6px 14px;border-radius:22px;background:#fff;border:2.5px solid #9BCEE8;box-shadow:var(--drop);font:800 14.5px/1.15 "Baloo 2";color:var(--ink);text-align:left}.job .n{color:#1F6A93;white-space:nowrap}.job i{font-style:normal;color:#1F6A93;font-size:19px}.job.got{background:var(--gold);border-color:#F08A1D}.job.got .n{color:var(--ink);display:flex;align-items:center;gap:4px}
+.opt.dsh{display:flex;gap:12px;align-items:center}.opt.dsh>img{width:74px;flex:none}.opt.dsh>span{flex:1;min-width:0}.opt.dsh b{display:block;font:800 17px/1.15 "Baloo 2"}.opt.dsh small{color:var(--muted);font-size:13.5px}
+.tabs.two2{overflow:visible}.tabs.two2 button{flex:1;padding:9px 6px}.row>img.fit{width:58px;height:58px;object-fit:contain}.has,.hid{display:inline-block;margin:2px 8px 0 0}.has{color:var(--ink);font-weight:700}.hid{color:#69757F}
