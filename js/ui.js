@@ -93,7 +93,7 @@ function topCard(s) {
   const b = M.bills(), miss = Math.ceil(-M.forecast().end / 100) * 100, bad = miss > 0, p = Math.round(s.clock / D.DAY * 50) * 2;
   return `<section class="hudcard"><div class="r1"><button class="me" data-a="settings" aria-label="Cài đặt"><i style="background-image:url(${pic('mgr' + s.mgr)})"></i>${COG}</button>
   <button class="cashb" data-a="cash" aria-label="Sổ thu chi"><span class="mny">${C}${fmt(s.money)}</span>${gained ? `<small class="gain ${gained > 0 ? 'pos' : 'neg'}">Lãi mỗi ngày ${gained > 0 ? '▲ +' : '▼ −'}${fmt(Math.abs(gained))}</small>` : `<small class="${bad ? 'neg' : ''}">${bad ? `Tối nay thiếu ${fmt(miss)}` : `Tối nay trả ${fmt(b.total)}`}</small>`}</button>
-  <span class="time"><b>Ngày ${s.day}${s.mk.season ? s.mk.season.dir > 0 ? ' 🎉' : ' 🌧️' : ''}</b>${bar(p)}</span><button class="speed" data-a="speed" aria-label="Tốc độ gấp ${s.speed}, chạm để đổi"><i></i>×${s.speed}</button></div>
+  <span class="time"><b>Ngày ${s.day}</b>${s.mk.season ? `<em>${s.mk.season.dir > 0 ? '🎉' : '🌧️'}</em>` : ''}${bar(p)}</span><button class="speed" data-a="speed" aria-label="Tốc độ gấp ${s.speed}, chạm để đổi"><i></i>×${s.speed}</button></div>
   <button class="r2" data-a="cash" aria-label="Ba chỉ số, chạm để xem sổ">${meters(s)}</button></section>`;
 }
 function lot(i) { const w = M.floorLock(i); return `<div class="card"><h2>Tầng ${i + 1} đang bỏ trống</h2>${w ? `<p class="mut">${w}</p>${btn('build', 'Xem cần gì')}` : btn('buildAt', `Xây tầng ${i + 1}`, '', `data-i="${i}"`)}</div>`; }
