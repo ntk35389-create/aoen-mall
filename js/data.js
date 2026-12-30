@@ -31,7 +31,7 @@ export const CITY = [
   { name: 'Đà Lạt', perk: 'Xứ hoa: Tiệm hoa, Cà phê, Bánh ngọt bán gấp rưỡi', hot: ['flower', 'coffee', 'donut'] },
 ];
 export const CITIES = CITY.map(c => c.name);
-export const START_MONEY = 3000;
+export const START_MONEY = 4000;
 
 const S = (id, name, cost, rate) => ({ id, name, cost, rate });
 // rate: doanh thu ước tính mỗi giờ trong game
@@ -55,14 +55,14 @@ for (const [t, th] of Object.entries(THEMES)) for (const s of th.shops) SHOP[s.i
 export const FLOORS = [
   { cost: 0, time: 0 },
   { cost: 16000, time: 20 },
-  { cost: 48000, time: 30 },
-  { cost: 115000, time: 45 },
-  { cost: 240000, time: 60 },
+  { cost: 52000, time: 30 },
+  { cost: 135000, time: 45 },
+  { cost: 300000, time: 60 },
 ];
 // Mở đủ tiệm ở tầng dưới thì xây được tầng trên; đủ 5 tầng và đủ tiệm thì mở chi nhánh.
 export const SHOPS_NEXT = 6, SHOPS_BRANCH = 36;
 // tầng càng cao mọi thứ càng đắt, vì tầng cao kiếm được nhiều hơn
-export const FLOOR_MULT = [.65, 1.5, 2.7, 4.2, 6.2], FLOOR_PRICE = [1, 1.35, 1.8, 2.3, 2.9];
+export const FLOOR_MULT = [.65, 1.6, 3.1, 5.2, 8], FLOOR_PRICE = [1, 1.35, 1.8, 2.3, 2.9];
 
 // ---------- cặp tiệm hợp nhau: đặt sát nhau cùng một dãy thì cả hai bán đắt hơn ----------
 export const PAIR_BONUS = .3;
@@ -95,10 +95,15 @@ export const UP_MAX = 5;
 
 // ---------- dòng tiền ----------
 // Một ngày dài DAY giây. Tiền bán hàng vào ngay; cuối ngày trả lương, tiền nhập hàng và nợ tới hạn; cứ TAX_EVERY ngày thì đóng thuế trên phần lãi.
-export const DAY = 60, TAX_EVERY = 5, TAX = .12;
+export const DAY = 40, TAX_EVERY = 5, TAX = .12;
 export const SERVE = 7;        // giây để một người bán xong một món
 export const GOODS = .32;      // tiền nhập hàng so với giá bán gốc
-export const WAGE = 1.15;       // lương một người mỗi ngày, tính bằng số món bán được
+export const WAGE = .77;        // lương một người mỗi ngày, tính bằng số món bán được
+export const RENT = { floor: [180, 900, 2200, 4500, 8000], day: 70, max: 60 }; // mặt bằng: tầng cao đắt hơn nên vừa xây xong mà chưa có tiệm là lỗ; mỗi ngày cả khu đắt thêm một chút tới ngày thứ max
+export const RESALE = .7;     // bán lại tiệm được bao nhiêu phần giá mở
+// Mục tiêu của cổ đông: mỗi kỳ days ngày, giá trị công ty phải gấp lên mấy lần. Công ty càng lớn thì càng khó lớn nhanh, nên mục tiêu nhẹ dần.
+export const GOAL = { days: 10, up: [[0, 2.4], [20000, 2.3], [80000, 2], [250000, 1.65], [600000, 1.45], [1500000, 1.25]], ease: .7 };
+export const RANKS = [[0, 'Trung tâm nhỏ'], [30000, 'Trung tâm khu phố'], [120000, 'Trung tâm thành phố'], [500000, 'Tập đoàn'], [2000000, 'Đế chế mèo']];
 export const LOAN = { days: 5, rate: 1.2 }, RESCUE = { days: 4, rate: 1.25 }; // vay chủ động và vay lúc kẹt
 export const ASK_AGAIN = 12;   // số ngày trước khi một tình huống được hỏi lại
 

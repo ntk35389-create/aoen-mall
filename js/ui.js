@@ -3,6 +3,7 @@ import * as D from './data.js';
 import * as M from './sim.js';
 import * as W from './world.js';
 import { DIR, DIR_AT } from './choices.js';
+import * as K from './market.js';
 import { play, setSound } from './sound.js';
 const { S, fmt, clamp } = M;
 const $ = q => document.querySelector(q);
@@ -28,7 +29,7 @@ const cost = n => `${C} ${fmt(n)}`, can = n => S.s.money >= n ? '' : 'no';
 
 export function toast(msg) { const t = $('#toast'); t.textContent = msg; t.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('on'), Math.max(4000, msg.length * 90)); }
 // bảng nhiều nội dung mở cao ngay, bảng ngắn mở nửa màn để vẫn thấy mall
-const TALL = ['shop', 'build', 'open', 'shops', 'book', 'branch', 'cash', 'ask'];
+const TALL = ['shop', 'build', 'open', 'shops', 'book', 'branch', 'cash', 'ask', 'invest'];
 let lastFocus = null;
 export function open(v, a = {}) { if (!view) lastFocus = document.activeElement?.closest?.('#hud [data-a]')?.dataset.a; if (v !== view) big = TALL.includes(v); view = v; arg = a; $('#hud').inert = true; put(true); hud(true); }
 export function close(slid) {
@@ -74,7 +75,7 @@ export function coachDone(i) { if (S.s && S.s.coach === i) { S.s.coach++; hud(tr
 const coachNow = (s, f) => s.floor === 0 && f.state === 'open' && ((s.coach === 0 && f.units.includes(null) && s.money >= Math.min(...Object.values(D.SHOP).filter(d => !f.units.some(u => u?.id === d.id)).map(d => M.shopCost(0, d.id)))) || (s.coach === 1 && f.units.some(u => u && u.lost > 2 && u.crew < 3 && s.money >= M.crewCost(u, 0) * 1.5)) || (s.coach === 2 && s.floors[1].state === 'none' && !M.floorLock(1) && s.money >= D.FLOORS[1].cost));
 const METER = [['happy', '😺', 'Khách vui'], ['q', '📦', 'Chất lượng hàng', 'Chất lượng'], ['mood', '👷', 'Nhân viên']];
 const tone = v => v < 30 ? 'r' : v < 48 ? '' : 'g';
-let flashed = {}; // chỉ số vừa đổi vì lựa chọn: hiện mũi tên trong vài giây
+let gained = 0, flashed = {}; // chỉ số vừa đổi vì lựa chọn: hiện mũi tên trong vài giây
 const meters = s => METER.map(([k, , n, short]) => { const f = flashed[k], v = Math.round(s[k]); return `<span class="met ${tone(v)}"><span class="ml">${short || n}<b class="${f ? f > 0 ? 'up' : 'dn' : ''}">${f ? f > 0 ? '▲' : '▼' : ''}${v}</b></span>${bar(v, tone(v))}</span>`; }).join('');
 function hud(force) {
   const s = S.s, el = $('#hud'); if (!s || el.hidden || (down && !force)) return;
@@ -84,15 +85,15 @@ function hud(force) {
   const h = `${topCard(s)}
   ${coach ? `<div class="coach"><span>${COACH[s.coach]}</span><button data-a="coach">Bỏ qua</button></div>` : ''}
   ${f.state === 'none' ? lot(s.floor) : f.state === 'build' ? progress(s.floor, f) : ''}
-  <nav class="menu">${tab('build', 'i_build', 'Xây tầng')}${tab('shops', 'i_shop', 'Cửa hàng')}${tab('book', 'cat0', 'Sổ mèo')}${tab('lift', 'i_lift', 'Thang máy', `<em>${T(s.floor)}</em>`)}</nav>`;
+  <nav class="menu">${tab('build', 'i_build', 'Xây tầng')}${tab('shops', 'i_shop', 'Cửa hàng')}${tab('invest', 'i_report', 'Đầu tư', s.mk.news && s.seenNews !== s.day ? '<em class="nw" aria-label="Có tin mới">!</em>' : '')}${tab('book', 'cat0', 'Sổ mèo')}${tab('lift', 'i_lift', 'Thang máy', `<em>${T(s.floor)}</em>`)}</nav>`;
   if (h !== lastHud) { lastHud = h; el.innerHTML = h; }
 }
 /** Thẻ trên đầu gom mọi thứ cần theo dõi: tiền và khoản phải trả tối nay, ngày và tốc độ, rồi ba chỉ số có tên. Chạm vào tiền hoặc chỉ số thì mở sổ thu chi. */
 function topCard(s) {
-  const b = M.bills(), bad = s.money < b.total, p = Math.round(s.clock / D.DAY * 50) * 2;
+  const b = M.bills(), miss = Math.ceil(-M.forecast().end / 100) * 100, bad = miss > 0, p = Math.round(s.clock / D.DAY * 50) * 2;
   return `<section class="hudcard"><div class="r1"><button class="me" data-a="settings" aria-label="Cài đặt"><i style="background-image:url(${pic('mgr' + s.mgr)})"></i>${COG}</button>
-  <button class="cashb" data-a="cash" aria-label="Sổ thu chi"><span class="mny">${C}${fmt(s.money)}</span><small class="${bad ? 'neg' : ''}">Tối nay trả ${fmt(b.total)}</small></button>
-  <span class="time"><b>Ngày ${s.day}</b>${bar(p)}</span><button class="speed" data-a="speed" aria-label="Tốc độ gấp ${s.speed}, chạm để đổi"><i></i>×${s.speed}</button></div>
+  <button class="cashb" data-a="cash" aria-label="Sổ thu chi"><span class="mny">${C}${fmt(s.money)}</span>${gained ? `<small class="gain ${gained > 0 ? 'pos' : 'neg'}">Lãi mỗi ngày ${gained > 0 ? '▲ +' : '▼ −'}${fmt(Math.abs(gained))}</small>` : `<small class="${bad ? 'neg' : ''}">${bad ? `Tối nay thiếu ${fmt(miss)}` : `Tối nay trả ${fmt(b.total)}`}</small>`}</button>
+  <span class="time"><b>Ngày ${s.day}${s.mk.season ? s.mk.season.dir > 0 ? ' 🎉' : ' 🌧️' : ''}</b>${bar(p)}</span><button class="speed" data-a="speed" aria-label="Tốc độ gấp ${s.speed}, chạm để đổi"><i></i>×${s.speed}</button></div>
   <button class="r2" data-a="cash" aria-label="Ba chỉ số, chạm để xem sổ">${meters(s)}</button></section>`;
 }
 function lot(i) { const w = M.floorLock(i); return `<div class="card"><h2>Tầng ${i + 1} đang bỏ trống</h2>${w ? `<p class="mut">${w}</p>${btn('build', 'Xem cần gì')}` : btn('buildAt', `Xây tầng ${i + 1}`, '', `data-i="${i}"`)}</div>`; }
@@ -127,6 +128,12 @@ const pct = v => `${v > 0 ? '+' : '−'}${Math.round(Math.abs(v) * 100)}%`, pts 
 function chips(e) {
   const l = [], add = (good, t) => l.push(`<i class="${good ? 'up' : 'dn'}">${t}</i>`);
   if (e.m) add(e.m > 0, `${e.m > 0 ? '+' : '−'}${fmt(Math.abs(M.worth(e.m)))} xu`);
+  const miss = M.lack(e); if (miss) add(false, `Vay thêm ${fmt(miss)}, ${D.LOAN.days} ngày nữa trả ${fmt(M.debt(miss))}`);
+  if (e.bet) { const b = e.bet; add(false, `Góp ${fmt(b.n)}`); l.push(`<i>Cơ hội ${Math.round(b.win * 100)}%</i>`); add(true, `Thắng nhận ${fmt(b.n * b.up)}`); add(false, `Thua còn ${fmt(b.n * b.dn)}`); l.push(`<i>Sau ${b.days} ngày</i>`); }
+  if (e.buy) l.push(`<i>Mua ${fmt(Math.min(e.buy.n, S.s.money))} xu ${K.CO[e.buy.k].name}</i>`);
+  if (e.off) add(true, `+${fmt(M.held(e.off.k) * e.off.part * (1 - K.FEE))} xu`); if (e.dump) add(true, `+${fmt(e.dump)} xu`);
+  if (e.rest > 1) add(false, `Vẫn thiếu ${fmt(e.rest)}, vay tới ${D.RESCUE.days} ngày nữa trả`);
+  if (e.clear) add(true, 'Xoá hết nợ');
   if (e.loan) { const n = M.worth(e.loan); add(true, `+${fmt(n)} xu`); add(false, `${D.LOAN.days} ngày nữa trả ${fmt(Math.round(n * D.LOAN.rate / 50) * 50)}`); }
   if (e.owe) add(false, `Mai trả ${fmt(e.owe)}`);
   if (e.back) add(false, `${D.RESCUE.days} ngày nữa trả ${fmt(e.back)}`);
@@ -134,7 +141,7 @@ function chips(e) {
   if (e.t) add(e.t > 0, `Lượng khách ${pct(e.t)}`); if (e.p) add(e.p > 0, `Giá bán ${pct(e.p)}`);
   if (e.s) add(e.s < 0, `Tiền nhập hàng ${pct(e.s)}`); if (e.g) add(e.g < 0, `Tiền lương ${pct(e.g)}`);
   if (e.h) add(e.h > 0, `😺 Khách vui ${pts(e.h)}`); if (e.q) add(e.q > 0, `📦 Chất lượng ${pts(e.q)}`); if (e.w) add(e.w > 0, `👷 Nhân viên ${pts(e.w)}`);
-  if (e.crew) add(true, 'Thêm 1 người'); if (e.days) l.push(`<i>Trong ${e.days} ngày</i>`); if (e.later) l.push('<i>Chờ xem sao…</i>');
+  if (e.r) add(e.r < 0, `Mặt bằng ${pct(e.r)}`); if (e.crew) add(true, 'Thêm 1 người'); if (e.perm) l.push('<i>Mãi mãi</i>'); if (e.days) l.push(`<i>Trong ${e.days} ngày</i>`); if (e.later) l.push('<i>Chờ xem sao…</i>');
   if (e.d) l.push(`<i class="d" style="--c:${DIR[e.d[0]].ink}">${DIR[e.d[0]].icon} ${DIR[e.d[0]].name} +${e.d[1]}</i>`);
   return l.join('') || '<i>Giữ nguyên mọi thứ</i>';
 }
@@ -151,14 +158,14 @@ const VIEWS = {
   /** Tình huống: 3 hoặc 4 lựa chọn, chạm là chọn. Không có nút đóng vì trung tâm đang chờ quyết định. */
   ask() {
     const k = M.card(); if (!k) return ''; const [cat, hat] = k.who;
-    return sheet(k.t, `<div class="who"><img src="${W.guestPortrait({ id: `ask${cat}${hat}`, cat, hat })}" alt=""><p>${k.d}</p></div>${k.o.map((x, i) => `<button class="opt ${M.affords(i) ? '' : 'off'}" data-a="pick" data-i="${i}"><b>${x.t}</b><span class="fx">${chips(x.e)}${M.affords(i) ? '' : '<i class="dn">Chưa đủ xu</i>'}</span></button>`).join('')}`, { shut: false });
+    return sheet(k.t, `<div class="who"><img src="${W.guestPortrait({ id: `ask${cat}${hat}`, cat, hat })}" alt=""><p>${k.d}</p></div>${k.o.map((x, i) => `<button class="opt" data-a="pick" data-i="${i}"><b>${x.t}</b><span class="fx">${chips(x.e)}</span></button>`).join('')}`, { shut: false });
   },
   /** Sổ thu chi: tối nay trả gì, còn lại bao nhiêu, và vì sao khách với nhân viên vui hay buồn. */
   cash() {
     const s = S.s, b = M.forecast(), n = M.taxLeft(), l = M.lead(), max = Math.max(1, ...s.hist.map(Math.abs)), t = M.targets(), lost = Math.round(Math.max(M.lostShare(), s.lostShare || 0) * 100);
     const line = (a, v, c = '') => `<div class="line ${c}"><span>${a}</span><b>${v}</b></div>`, go = (k, to) => to - s[k] > 4 ? '<em class="up">▲ đang tăng</em>' : s[k] - to > 4 ? '<em class="dn">▼ đang giảm</em>' : '<em>giữ nguyên</em>';
     const why = { happy: lost > 12 ? `${lost} trên 100 khách bỏ về vì đông, cần thêm người` : M.rate('p') > 1.15 ? 'Giá đang cao so với hàng' : s.q < 40 ? 'Hàng chưa đủ tốt' : 'Khách vui thì tới đông hơn', q: 'Hàng tốt bán được giá, nhưng nhập đắt hơn', mood: M.rate('g') < .97 ? 'Lương đang thấp' : 'Nhân viên vui thì bán nhanh hơn' };
-    return sheet('Sổ thu chi', `<div class="led">${line('Đang có', fmt(s.money))}${line('Từ giờ tới tối bán thêm khoảng', '+' + fmt(b.more), 'pos')}${line('Nhập hàng', '−' + fmt(b.goods + b.more * D.GOODS), 'neg')}${line(`Lương ${M.crewCount()} người`, '−' + fmt(b.wages), 'neg')}${n ? '' : line('Thuế', '−' + fmt(b.tax), 'neg')}${b.loans ? line('Trả nợ', '−' + fmt(b.loans), 'neg') : ''}${line('Sau tối nay còn khoảng', fmt(Math.max(0, b.end)), 'big ' + (b.end < 0 ? 'neg' : ''))}</div>
+    return sheet('Sổ thu chi', `<div class="led">${line('Đang có', fmt(s.money))}${line('Từ giờ tới tối bán thêm khoảng', '+' + fmt(b.more), 'pos')}${line('Nhập hàng', '−' + fmt(b.goods + b.more * D.GOODS), 'neg')}${line(`Lương ${M.crewCount()} người`, '−' + fmt(b.wages), 'neg')}${line('Mặt bằng, điện nước', '−' + fmt(b.land), 'neg')}${n ? '' : line('Thuế', '−' + fmt(b.tax), 'neg')}${b.loans ? line('Trả nợ', '−' + fmt(b.loans), 'neg') : ''}${line('Sau tối nay còn khoảng', fmt(Math.max(0, b.end)), 'big ' + (b.end < 0 ? 'neg' : ''))}</div>
     ${b.end < 0 ? '<div class="chip bad"><span class="m"><b class="t">Tối nay có thể thiếu tiền</b>Khoan mở tiệm hay nâng cấp cho tới sáng mai.</span></div>' : ''}
     ${n || s.loans.length ? `<div class="chip b"><span class="m">${n ? `<span class="line"><span>${n} ngày nữa đóng thuế</span><b>khoảng ${fmt(b.tax)}</b></span>` : ''}${s.loans.map(x => `<span class="line"><span>${x.due > s.day ? `${x.due - s.day} ngày nữa trả nợ` : 'Tối nay trả nợ'}</span><b>${fmt(x.n)}</b></span>`).join('')}</span></div>` : ''}
     ${s.hist.length ? `<div class="chart" role="img" aria-label="Lãi các ngày qua: ${s.hist.map(fmt).join(', ')}">${s.hist.map((v, i) => `<span><small>${v > 9999 || v < -9999 ? Math.round(v / 1000) + 'k' : fmt(v)}</small><i class="${v < 0 ? 'r' : ''}" style="height:${Math.max(4, Math.abs(v) / max * 54)}px"></i><small>Ngày ${s.day - s.hist.length + i}</small></span>`).join('')}</div>` : ''}
@@ -179,23 +186,35 @@ const VIEWS = {
   },
   open() {
     const fl = S.s.floor, f = S.s.floors[fl], tab = arg.t || f.theme, sel = D.SHOP[arg.id];
-    return sheet('Mở cửa hàng', `<div class="tabs">${Object.entries(D.THEMES).sort(([a], [b]) => (b === f.theme) - (a === f.theme)).map(([k, t]) => `<button class="${k === tab ? 'on' : ''}" data-a="shopTab" data-t="${k}">${t.name}</button>`).join('')}</div><p class="c mut">${D.THEMES[tab].perk}. Tiệm hợp hàng xóm thì cả hai bán đắt hơn.</p>
-    <div class="grid">${D.THEMES[tab].shops.map(d => { const has = f.units.some(u => u && u.id === d.id), c = M.shopCost(fl, d.id), fit = [arg.i - 2, arg.i + 2].some(k => f.units[k] && D.likes(d.id).includes(f.units[k].id)), hot = D.CITY[S.s.cityId].hot?.includes(d.id); return `<button class="tile ${has ? 'lock' : ''} ${fit && !has ? 'fit' : ''} ${arg.id === d.id ? 'sel' : ''}" data-a="pickShop" data-id="${d.id}" ${has ? 'data-off="Tầng này đã có tiệm đó"' : ''}><div class="pic"><img src="${front(d.id)}" alt="">${fit && !has ? '<em>♥ Hợp hàng xóm</em>' : hot && !has ? '<em>★ Đang chuộng</em>' : ''}</div><span class="t">${d.name}</span><small class="mut">Hợp: ${D.likes(d.id).map(x => D.SHOP[x].name).join(', ')}</small><span class="n">${has ? 'Đã mở' : cost(c)}</span></button>`; }).join('')}</div>`, { num: T(fl), foot: sel ? warn(M.shopCost(fl, sel.id)) + btn('doOpen', `${C} Mở ${sel.name} · ${fmt(M.shopCost(fl, sel.id))}`, can(M.shopCost(fl, sel.id))) : '<p class="c mut">Chọn một tiệm để mở</p>' });
+    return sheet('Mở cửa hàng', `<div class="tabs">${Object.entries(D.THEMES).sort(([a], [b]) => (b === f.theme) - (a === f.theme)).map(([k, t]) => `<button class="${k === tab ? 'on' : ''}" data-a="shopTab" data-t="${k}">${t.name} ${trend(M.heat(k))}</button>`).join('')}</div><p class="c mut">${D.THEMES[tab].perk}. Tiệm hợp hàng xóm thì cả hai bán đắt hơn.</p>
+    <div class="grid">${D.THEMES[tab].shops.map(d => { const has = f.units.some(u => u && u.id === d.id), c = M.shopCost(fl, d.id), fit = [arg.i - 2, arg.i + 2].some(k => f.units[k] && D.likes(d.id).includes(f.units[k].id)), hot = D.CITY[S.s.cityId].hot?.includes(d.id); return `<button class="tile ${has ? 'lock' : ''} ${fit && !has ? 'fit' : ''} ${arg.id === d.id ? 'sel' : ''}" data-a="pickShop" data-id="${d.id}" ${has ? 'data-off="Tầng này đã có tiệm đó"' : ''}><div class="pic"><img src="${front(d.id)}" alt="">${fit && !has ? '<em>♥ Hợp hàng xóm</em>' : hot && !has ? '<em>★ Đang chuộng</em>' : ''}</div><span class="t">${d.name}</span><small class="mut">${has ? '' : `Lãi khoảng ${fmt(M.planNet(fl, d.id))} một ngày`}</small><span class="n">${has ? 'Đã mở' : cost(c)}</span></button>`; }).join('')}</div>`, { num: T(fl), foot: sel ? `<p class="c">${payback(M.shopCost(fl, sel.id), M.planNet(fl, sel.id))} Hợp với ${D.likes(sel.id).map(x => D.SHOP[x].name).join(', ')}.</p>` + warn(M.shopCost(fl, sel.id)) + btn('doOpen', `${C} Mở ${sel.name} · ${fmt(M.shopCost(fl, sel.id))}`, can(M.shopCost(fl, sel.id))) : '<p class="c mut">Chọn một tiệm để mở</p>' });
   },
   shop() {
     const fl = S.s.floor, u = S.s.floors[fl].units[arg.i]; if (!u) return ''; const d = D.SHOP[u.id], R = D.ROOMS[u.id], c = M.crewCost(u, fl), next = R.crew[u.crew], w = M.wage(u, fl), p = M.price(u, fl), g = M.goods(u, fl);
     return sheet(d.name, `<div class="stats"><div><b>${fmt(p)}</b>Giá mỗi món</div><div><b>${fmt(g)}</b>Tiền nhập lại</div><div><b class="${u.last && u.last * (1 - g / p) < u.crew * w ? 'neg' : 'pos'}">${u.last ? fmt(u.last * (1 - g / p) - u.crew * w) : '…'}</b>Lãi hôm qua</div></div>
     <div class="row"><img class="pf big" src="${W.portrait(u.id, Math.min(u.crew, 2))}" alt=""><div class="m"><b>${u.crew} người đang làm</b><small>Mỗi người lương ${fmt(w)} một ngày.${next ? ` Thêm người thì bán nhanh hơn, ít khách bỏ về.` : ' Tiệm đã đủ người.'}</small>${u.crew > 1 ? '<button class="txt" data-a="fire">Cho một người nghỉ</button>' : ''}</div>${next ? btn('hireCrew', cost(c), 's ' + can(c), `aria-label="Tuyển ${next.title}"`) : ''}</div>
     ${D.UPGRADES.map(g => { const k = u.up[g.id], c = M.upCost(u, g.id, fl), max = k >= D.UP_MAX; return `<div class="row"><img src="${pic(g.icon)}" alt=""><div class="m"><b>${g.name}</b><small>${g.desc}</small><div class="seg">${Array.from({ length: D.UP_MAX }, (_, i) => `<i class="${i < k ? 'on' : ''}"></i>`).join('')}</div></div>${btn('up', max ? 'Tối đa' : cost(c), 's ' + (max ? 'no' : can(c)), `data-id="${g.id}" aria-label="Nâng cấp ${g.name}"`)}</div>`; }).join('')}
-    ${pairNote(fl, arg.i)}`, { num: T(fl) });
+    ${pairNote(fl, arg.i)}
+    <div class="row"><div class="m"><b>Bán lại tiệm này</b><small>${D.THEMES[d.theme].name} đang ${heatWord(M.heat(d.theme))}. Mở mới ở đây tốn ${fmt(M.shopCost(fl, u.id))}.</small></div>${btn('ask', cost(M.resale(u, fl)), 's w', `aria-label="Bán lại ${d.name}"`)}</div>`, { num: T(fl) }) + (arg.sure ? ask(`Bán lại ${d.name}?`, `Bạn nhận ${fmt(M.resale(u, fl))} xu. Nâng cấp và người của tiệm này sẽ mất theo.`, 'Bán lại', 'sellShop') : '');
   },
   shops() {
     const s = S.s, fl = arg.f ?? (s.floors[s.floor].state === 'open' ? s.floor : 0), f = s.floors[fl], sel = f.units[arg.sel] ? arg.sel : null, u = sel === null ? null : f.units[sel], mates = u ? D.likes(u.id) : [], extra = Math.round(M.pairBonus() * 100);
-    const cell = i => { const x = f.units[i]; return `<button class="slot ${i === sel ? 'sel' : ''} ${x ? '' : 'empty'} ${x && mates.includes(x.id) ? 'fit' : ''}" data-a="cell" data-i="${i}" data-f="${fl}" aria-label="${x ? D.SHOP[x.id].name : 'Ô trống'}">${x ? `<img src="${front(x.id)}" alt=""><span>${D.SHOP[x.id].name}<small class="mut">${x.crew} người</small></span>` : '<b aria-hidden="true">+</b><span>Trống</span>'}</button>`; };
+    const cell = i => { const x = f.units[i]; return `<button class="slot ${i === sel ? 'sel' : ''} ${x ? '' : 'empty'} ${x && mates.includes(x.id) ? 'fit' : ''}" data-a="cell" data-i="${i}" data-f="${fl}" aria-label="${x ? D.SHOP[x.id].name : 'Ô trống'}">${x ? `<img src="${front(x.id)}" alt=""><span>${D.SHOP[x.id].name}<small class="net ${M.shopNet(x, fl) < 0 ? 'neg' : 'pos'}">${signed(M.shopNet(x, fl))}/ngày</small></span>` : '<b aria-hidden="true">+</b><span>Trống</span>'}</button>`; };
     const col = side => `<div class="col"><h3>${side ? 'Dãy phải' : 'Dãy trái'}</h3>${Array.from({ length: D.UNITS / 2 }, (_, k) => { const i = k * 2 + side; return cell(i) + (k < D.UNITS / 2 - 1 ? `<i class="link ${M.partners(fl, i).includes(i + 2) ? 'on' : ''}" aria-hidden="true">♥</i>` : ''); }).join('')}</div>`;
     return sheet('Cửa hàng', `<div class="tabs">${s.floors.map((x, i) => x.state === 'open' ? `<button class="${i === fl ? 'on' : ''}" data-a="mapFloor" data-i="${i}">Tầng ${i + 1}</button>` : '').join('')}</div>
     <div class="chip p"><span class="m">${u ? `<b class="t">${D.SHOP[u.id].name} hợp với ${mates.map(x => D.SHOP[x].name).join(', ')}</b>Chạm ô khác để đổi chỗ, không mất tiền.` : `<b class="t">${M.pairsOn(fl).length} cặp đang hợp nhau</b>Hai tiệm hợp nhau đứng sát nhau thì cả hai bán đắt hơn ${extra}%. Chạm một tiệm để đổi chỗ, chạm ô trống để mở tiệm.`}</span></div>
     <div class="map">${col(0)}${col(1)}</div>`, { num: T(fl), foot: u ? btn('seeShop', `Vào ${D.SHOP[u.id].name}`, '', `data-f="${fl}" data-i="${sel}"`) : '' });
+  },
+  /** Đầu tư: công ty đáng giá bao nhiêu so với mục tiêu, thị trường đang ra sao, và tiền đang nằm ở đâu. */
+  invest() {
+    const s = S.s, v = M.value(), g = s.goal, days = g.day - s.day + 1, n = s.mk.news, mine = M.stocks(), put = s.mk.bets.reduce((a, b) => a + b.n, 0); s.seenNews = s.day;
+    return sheet('Đầu tư', `<div class="led"><div class="line"><span>Giá trị công ty</span><b>${M.rank(v)}</b></div><b class="val">${fmt(v)}</b>${bar(100 * (v - g.from) / (g.need - g.from), v >= g.need ? 'g' : '')}<div class="line"><span>Cổ đông cần ${fmt(g.need)}</span><b class="${v >= g.need ? 'pos' : days < 4 ? 'neg' : ''}">${v >= g.need ? 'Đã đạt' : days > 1 ? `Còn ${days} ngày` : 'Tối nay chốt'}</b></div></div>
+    ${s.mk.season ? `<div class="chip ${s.mk.season.dir > 0 ? 'p' : 'bad'}"><span class="m"><b class="t">${s.mk.season.dir > 0 ? '🎉 Mùa lễ, giá bán cao hơn' : '🌧️ Mùa ế, giá bán thấp hơn'}</b>Còn ${s.mk.season.left} ngày.</span></div>` : ''}
+    ${n ? `<div class="chip ${n.dir > 0 ? 'p' : 'bad'}"><span class="m"><b class="t">📰 ${K.CO[n.k].of} có thể ${n.dir > 0 ? 'lên giá ▲' : 'xuống giá ▼'}</b>${n.t}.</span></div>` : ''}
+    <h3>Cổ phiếu</h3>${K.KEYS.map(k => { const c = K.CO[k], h = s.mk.co[k].hist, q = M.quote(k), was = h.at(-2) || q, d = Math.round((q / was - 1) * 100), own = s.mk.hold[k], w = M.held(k), lot = M.lotSize(k), gain = own ? Math.round((w / own.cost - 1) * 100) : 0;
+      return `<div class="stk"><span class="big1">${c.icon}</span><div class="m"><b>${c.name}</b><small>${own ? `Đang giữ ${fmt(w)} <b class="${gain < 0 ? 'neg' : 'pos'}">${gain < 0 ? 'lỗ' : 'lời'} ${Math.abs(gain)}%</b>` : c.of}</small></div>${spark(h)}<span class="q"><b>${String(q).replace('.', ',')}</b><small class="${d < 0 ? 'neg' : d ? 'pos' : ''}">${d < 0 ? '▼' : d ? '▲' : ''} ${Math.abs(d)}%</small></span><div class="two">${own ? btn('sellStk', 'Bán hết', 's w', `data-k="${k}"`) : ''}${btn('buyStk', lot ? `Mua ${fmt(lot)}` : 'Mua', `s ${n?.k === k && n.dir > 0 ? '' : 'w'} ${lot ? '' : 'no'}`, `data-k="${k}" aria-label="Mua ${c.name}"`)}</div></div>`; }).join('')}
+    <p class="c mut">Giá đổi sau mỗi tối. ${mine > 0 ? `Tối nay nhận khoảng ${fmt(mine * K.DIVIDEND)} xu cổ tức.` : 'Giữ cổ phiếu thì mỗi tối nhận một ít cổ tức.'} Phí mua và bán ${Math.round(K.FEE * 100)}%.</p>
+    ${put ? `<h3>Đang hùn vốn</h3>${s.mk.bets.map(b => `<div class="row"><span class="m"><b>${K.DEALS[b.id].t}</b><small>Góp ${fmt(b.n)}, thắng nhận ${fmt(b.n * b.up)} · ${b.due > s.day ? `còn ${b.due - s.day + 1} ngày` : 'tối nay biết kết quả'}</small></span></div>`).join('')}` : ''}`, { num: `Ngày ${s.day}` });
   },
   book() {
     const s = S.s, n = M.bookCount(), pct = Math.round((M.bookBonus() - 1) * 100);
@@ -204,7 +223,7 @@ const VIEWS = {
   },
   branch() {
     const s = S.s;
-    return sheet('Chi nhánh tiếp theo ở đâu?', `<p class="c mut">Mall mới xây từ tầng 1, khách trả giá cao hơn. Sổ mèo đi theo bạn.</p>${D.CITY.map((c, i) => { if (i === s.cityId) return ''; const cats = D.GUESTS.filter(g => g.city === i), got = cats.filter(g => s.book[g.id]).length; return `<button class="row" data-a="pickCity" data-i="${i}"><span class="m"><b>${c.name}</b><small>${c.perk}</small>${cats.length ? `<small class="faces">${cats.map(g => `<img class="${s.book[g.id] ? '' : 'no'}" src="${W.guestPortrait(g)}" alt="">`).join('')} ${got}/${cats.length} mèo riêng</small>` : ''}</span><span class="n" aria-hidden="true">›</span></button>`; }).join('')}`, { back: true }) + (arg.sure ? ask(`Mở chi nhánh ở ${D.CITY[arg.city].name}?`, 'Mall hiện tại sẽ đóng lại. Tiền, tầng và tiệm làm lại từ đầu.', 'Mở chi nhánh', 'branch') : '');
+    return sheet('Chi nhánh tiếp theo ở đâu?', `<p class="c mut">Mall mới xây từ tầng 1, khách trả giá cao hơn. Sổ mèo đi theo bạn.</p>${D.CITY.map((c, i) => { if (i === s.cityId) return ''; const cats = D.GUESTS.filter(g => g.city === i), got = cats.filter(g => s.book[g.id]).length; return `<button class="row" data-a="pickCity" data-i="${i}"><span class="m"><b>${c.name}</b><small>${c.perk}</small>${cats.length ? `<small class="faces">${cats.map(g => `<img class="${s.book[g.id] ? '' : 'no'}" src="${W.guestPortrait(g)}" alt="">`).join('')} ${got}/${cats.length} mèo riêng</small>` : ''}</span><span class="n" aria-hidden="true">›</span></button>`; }).join('')}`, { back: true }) + (arg.sure ? ask(`Mở chi nhánh ở ${D.CITY[arg.city].name}?`, 'Mall hiện tại sẽ đóng lại. Tiền, tầng, tiệm và cổ phiếu làm lại từ đầu.', 'Mở chi nhánh', 'branch') : '');
   },
   gift() {
     const n = M.giftDay();
@@ -215,10 +234,10 @@ const VIEWS = {
     return sheet('Cài đặt', `${sw('sound', 'Âm thanh', 'Nhạc bạn đang nghe vẫn phát tiếp')}${sw('calm', 'Giảm chuyển động', 'Bớt trượt, lắc và nhún trên màn hình')}
     <div class="row wrap"><span class="m"><b>Cỡ chữ</b></span><div class="tabs">${TEXT.map(([v, t]) => `<button class="${(s.text || 0) === v ? 'on' : ''}" data-a="text" data-v="${v}" aria-pressed="${(s.text || 0) === v}">${t}</button>`).join('')}</div></div>
     <button class="row" data-a="help"><span class="m"><b>Cách chơi</b><small>Xem lại các thao tác và mục tiêu</small></span><span class="n" aria-hidden="true">›</span></button>
-    <div class="row"><span class="m"><b>Thêm vào màn hình chính</b><small>Trong Safari, bấm Chia sẻ rồi chọn “Thêm vào MH chính”.</small></span></div>${btn('ask', 'Chơi lại từ đầu', 'w d')}<p class="c mut">Chi nhánh ${s.branch} · ${M.city()}. Bản thử 1.1.1. Game tự lưu trên máy này.</p>`) + (arg.sure ? ask('Xoá toàn bộ tiến trình?', `Bạn sẽ mất ${esc(s.name)} với ${M.shopCount()} tiệm. Không lấy lại được.`, 'Xoá', 'wipe') : '');
+    <div class="row"><span class="m"><b>Thêm vào màn hình chính</b><small>Trong Safari, bấm Chia sẻ rồi chọn “Thêm vào MH chính”.</small></span></div>${btn('ask', 'Chơi lại từ đầu', 'w d')}<p class="c mut">Chi nhánh ${s.branch} · ${M.city()}. Bản thử 1.2. Game tự lưu trên máy này.</p>`) + (arg.sure ? ask('Xoá toàn bộ tiến trình?', `Bạn sẽ mất ${esc(s.name)} với ${M.shopCount()} tiệm. Không lấy lại được.`, 'Xoá', 'wipe') : '');
   },
   help() {
-    const l = [['i_mall', 'Trung tâm tự chạy', 'Khách tự vào mua, tiền tự về ví. Bạn mở thêm tiệm, tuyển người và xây tầng.'], ['i_task', 'Ra quyết định', 'Thỉnh thoảng có tình huống với 3 hoặc 4 lựa chọn. Tác dụng lâu dài sẽ nhạt dần theo ngày.'], ['i_report', 'Giữ dòng tiền', `Mỗi tối trả lương và tiền nhập hàng, ${D.TAX_EVERY} ngày đóng thuế một lần. Chạm thẻ Ngày để xem sổ thu chi.`], ['cat7', 'Chọn hướng đi', Object.values(DIR).map(d => d.name).join(', ') + '. Đi đủ sâu một hướng thì sảnh đổi diện mạo và có lợi thế riêng.'], ['i_build', 'Xây tiếp', `Đủ ${D.SHOPS_NEXT} tiệm ở một tầng thì xây tầng trên. Đủ 5 tầng và ${D.SHOPS_BRANCH} tiệm thì mở chi nhánh ở thành phố khác.`], ['i_lift', 'Đi lại', 'Kéo để đi quanh tầng, chụm hai ngón hoặc chạm đúp để phóng. Nút ×1 ở trên để tua nhanh.']];
+    const l = [['i_mall', 'Trung tâm tự chạy', 'Khách tự vào mua, tiền tự về ví. Bạn mở thêm tiệm, tuyển người và xây tầng.'], ['i_task', 'Ra quyết định', 'Thỉnh thoảng có tình huống với 3 hoặc 4 lựa chọn. Thiếu tiền thì vẫn chọn được, phần thiếu thành khoản vay.'], ['i_report', 'Đầu tư', `Mua cổ phiếu lúc rẻ, bán lúc cao, hoặc hùn vốn. Cứ ${D.GOAL.days} ngày cổ đông xem giá trị công ty có đạt mục tiêu không.`], ['goods', 'Giữ dòng tiền', `Mỗi tối trả lương, tiền nhập hàng và mặt bằng, ${D.TAX_EVERY} ngày đóng thuế một lần. Để yên không mở thêm thì sẽ lỗ dần.`], ['cat7', 'Chọn hướng đi', Object.values(DIR).map(d => d.name).join(', ') + '. Đi đủ sâu một hướng thì sảnh đổi diện mạo và có lợi thế riêng.'], ['i_build', 'Xây tiếp', `Đủ ${D.SHOPS_NEXT} tiệm ở một tầng thì xây tầng trên. Đủ 5 tầng và ${D.SHOPS_BRANCH} tiệm thì mở chi nhánh ở thành phố khác.`], ['i_lift', 'Đi lại', 'Kéo để đi quanh tầng, chụm hai ngón hoặc chạm đúp để phóng. Nút ×1 ở trên để tua nhanh.']];
     return sheet('Cách chơi', l.map(([i, t, d]) => `<div class="row"><img src="${pic(i)}" alt=""><div class="m"><b>${t}</b><small>${d}</small></div></div>`).join('') + '<p class="c mut">Khi mở bảng, mall đứng yên chờ bạn.</p>', { back: true, foot: btn('recoach', 'Chỉ lại từng bước') });
   },
 };
@@ -244,6 +263,13 @@ export async function goOut() {
   M.exitRoom(); W.home(); W.place(i); lastHud = ''; hud(true); d.classList.remove('on'); busy = false;
 }
 
+// ---------- chữ và hình cho phần đầu tư ----------
+const signed = n => `${n < 0 ? '−' : '+'}${fmt(Math.abs(n))}`;
+const trend = v => v > 1.06 ? '<b class="pos">▲</b>' : v < .94 ? '<b class="neg">▼</b>' : '';
+const heatWord = v => v > 1.06 ? 'được chuộng nên bán được giá' : v < .94 ? 'ế nên bán không được giá' : 'ở mức thường';
+const payback = (n, net) => net > 0 ? `Hoàn vốn sau khoảng ${fmt(Math.ceil(n / net))} ngày.` : 'Lúc này mở ra là lỗ.';
+/** Biểu đồ nhỏ giá những ngày qua. */
+function spark(h) { const a = Math.min(...h), b = Math.max(...h), pt = h.map((v, i) => [h.length > 1 ? 3 + i * 58 / (h.length - 1) : 32, 29 - (b > a ? (v - a) / (b - a) : .5) * 26]), up = h.at(-1) >= h[0], c = up ? '#0A7557' : '#C22F45', e = pt.at(-1); return `<svg class="spark" viewBox="0 0 64 32" aria-hidden="true"><polyline points="${pt.map(p => p.map(x => x.toFixed(1)).join()).join(' ')}" fill="none" stroke="${c}" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round"/><circle cx="${e[0].toFixed(1)}" cy="${e[1].toFixed(1)}" r="3" fill="${c}"/></svg>`; }
 /** Nhắc khi mua xong thì tối nay không đủ trả hoá đơn. */
 function warn(n) { const s = S.s, b = M.forecast(); return s.money >= n && b.end - n < 0 ? `<p class="c neg">Mua xong thì tối nay thiếu khoảng ${fmt(n - b.end)} xu.</p>` : ''; }
 // ---------- xử lý bấm nút ----------
@@ -251,7 +277,10 @@ function act(r, good) { if (!r.ok) { play('bad'); toast(r.msg); return false; } 
 const A = {
   close, home() { close(); W.home(); }, out() { goOut(); }, upgrades(d) { open('shop', { i: +d.i }); }, cash() { open('cash'); }, speed() { S.s.speed = S.s.speed % 3 + 1; M.save(); }, pick(d) { if (performance.now() - askedAt < 450) return; pickOne(+d.i); }, fire() { if (act(M.fireCrew(S.s.floor, arg.i), 'tap')) toast('Đã cho một người nghỉ. Nhân viên khác hơi buồn.'); }, hireCrew() { const u = S.s.floors[S.s.floor].units[arg.i], t = D.ROOMS[u.id].crew[u.crew]?.title; if (act(M.hireCrew(S.s.floor, arg.i))) { coachDone(1); toast(`${t} bắt đầu làm việc!`); } }, shopTab(d) { arg.t = d.t; arg.id = null; }, coach() { S.s.coach = COACH.length; toast('Đã tắt chỉ dẫn. Xem lại ở Cài đặt, mục Cách chơi.'); }, recoach() { S.s.coach = 0; close(); }, help() { open('help', { from: 'settings' }); }, grab() { big = !big; $('#panel .sheet').classList.toggle('big', big); lastHtml = ''; },
   lift() { open('lift'); }, goto(d) { ride(+d.i); }, settings() { open('settings'); }, shops() { open('shops'); }, askBranch() { open('branch', { from: 'floors' }); }, pickCity(d) { arg.city = +d.i; arg.sure = true; },
-  book() { open('book'); }, mapFloor(d) { arg.f = +d.i; arg.sel = null; },
+  book() { open('book'); }, invest() { open('invest'); },
+  buyStk(d) { const r = M.buyStock(d.k); act(r, 'coin'); },
+  sellStk(d) { const r = M.sellStock(d.k); if (act(r, 'coin')) toast(`Bán ${K.CO[d.k].name} được ${fmt(r.n)}, ${r.gain < 0 ? 'lỗ' : 'lời'} ${fmt(Math.abs(r.gain))} xu`); },
+  async sellShop() { const f = S.s.floor, i = arg.i, u = S.s.floors[f].units[i]; if (M.shopCount() < 3) { arg.sure = false; play('bad'); return toast('Cần giữ lại ít nhất 2 tiệm'); } await goOut(); const r = M.sellShop(f, i); if (act(r, 'coin')) toast(`Đã bán lại ${D.SHOP[u.id].name}, nhận ${fmt(r.n)} xu`); }, mapFloor(d) { arg.f = +d.i; arg.sel = null; },
   cell(d) { // chạm một ô trên sơ đồ: chọn, đổi chỗ, hoặc mở tiệm vào ô trống
     const f = +d.f, i = +d.i, units = S.s.floors[f].units, from = units[arg.sel] ? arg.sel : null;
     if (from === null) { if (units[i]) { arg.f = f; arg.sel = i; } else A.seeEmpty({ f, i }); return; }
@@ -298,10 +327,10 @@ export function onWorldTap(kind, i) {
 }
 function greetNew(g) { play('good'); queue.push({ src: W.guestPortrait(g), t: `Mèo mới: ${g.name}!`, d: `Đã ghi vào Sổ mèo. Cả mall bán đắt hơn thêm ${Math.round(D.BOOK_NEW * 100)}%.` }); }
 // ---------- ra quyết định ----------
-let askedAt = 0;
+let askedAt = 0, flashT = null;
 function pickOne(i) {
-  const s = S.s, was = { happy: s.happy, q: s.q, mood: s.mood }, r = M.decide(i); if (!r.ok) { play('bad'); return toast(r.msg); } play(r.up ? 'good' : 'coin'); close();
-  flashed = {}; for (const k in was) if (Math.abs(s[k] - was[k]) > .5) flashed[k] = s[k] - was[k]; setTimeout(() => { flashed = {}; }, 3500);
+  const s = S.s, was = { happy: s.happy, q: s.q, mood: s.mood }, r = M.decide(i); if (!r.ok) { play('bad'); return toast(r.msg); } play(r.up ? 'good' : 'coin'); gained = Math.abs(r.gain) >= 10 ? r.gain : 0; close();
+  flashed = {}; for (const k in was) if (Math.abs(s[k] - was[k]) > .5) flashed[k] = s[k] - was[k]; clearTimeout(flashT); flashT = setTimeout(() => { flashed = {}; gained = 0; }, 4500);
   if (r.up) { const d = DIR[r.up.id]; queue.unshift({ emo: d.icon, t: r.up.lvl > 1 ? `${d.name} lên cấp ${r.up.lvl}!` : `Trung tâm thành “${d.name}”!`, d: `Sảnh vừa thay đổi. ${d.perk(r.up.lvl)}.` }); }
 }
 // tin vui hiện thành thẻ nhỏ ở trên, không chặn tay người chơi; mỗi lần một thẻ, chờ khi không mở bảng nào
@@ -311,6 +340,9 @@ export function notify(type, data) {
   if (type === 'floor') { play('good'); queue.push({ img: 'g_' + D.THEMES[s.floors[data].theme].shops[0].id, t: `Tầng ${data + 1} khánh thành!`, d: `${D.UNITS} mặt bằng đang chờ bạn khai trương.`, go: data }); }
   else if (type === 'day') { // cuối ngày chỉ báo khi có chuyện đáng nói
     if (data.guest) { if (data.guest.isNew) greetNew(data.guest.def); }
+    if (data.season) queue.push(data.season > 0 ? { emo: '🎉', t: 'Mùa lễ bắt đầu!', d: `Cả khu bán được giá hơn trong ${K.SEASON.days} ngày.` } : { emo: '🌧️', t: 'Mùa ế bắt đầu', d: `Cả khu bán rẻ hơn trong ${K.SEASON.days} ngày. Giữ tiền trả hoá đơn nhé.` });
+    for (const b of data.done) queue.push(b.win ? { emo: '🎉', t: `Hùn vốn thành công, nhận ${fmt(b.got)} xu`, d: `Lời ${fmt(b.got - b.n)} xu từ vụ “${K.DEALS[b.id].t}”.` } : { emo: '💸', t: `Hùn vốn thất bại, còn lại ${fmt(b.got)} xu`, d: `Mất ${fmt(b.n - b.got)} xu ở vụ “${K.DEALS[b.id].t}”.` });
+    if (s.goal.day - s.day === 2 && M.value() < s.goal.need) queue.push({ emo: '📊', t: 'Còn 3 ngày tới hạn của cổ đông', d: `Giá trị công ty còn thiếu ${fmt(s.goal.need - M.value())} xu.` });
     if (data.quit) queue.push({ emo: '👷', t: 'Một nhân viên nghỉ việc', d: `Người ở tiệm ${D.SHOP[data.quit.id].name} chán quá nên bỏ đi.` });
     else if (data.net < 0 && !(s.day - 1 < 3)) queue.push({ emo: '📉', t: `Ngày ${data.day} lỗ ${fmt(-data.net)} xu`, d: 'Chạm thẻ Ngày để xem tiền đi đâu.' });
   }

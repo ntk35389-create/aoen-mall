@@ -4,29 +4,30 @@ import * as M from '../js/sim.js';
 import * as D from '../js/data.js';
 import { CARDS, DIR, DIR_AT } from '../js/choices.js';
 import { SHOP } from '../js/data.js';
+import * as K from '../js/market.js';
 const run = sec => { for (let t = 0; t < sec; t += .1) M.tick(.1); };
 
 const fill = (fl, n) => { const f = M.S.s.floors[fl]; let k = 0; for (const x of Object.values(SHOP).sort((a, b) => (b.theme === f.theme) - (a.theme === f.theme))) { if (f.units.filter(Boolean).length >= n) return; if (f.units.some(u => u && u.id === x.id)) continue; while (f.units[k]) k++; assert.ok(M.openShop(fl, k, x.id).ok); } };
 
 // Chạy tới hết ngày hiện tại; gặp tình huống thì chọn lựa chọn thứ pick.
 const nextDay = (pick = 0) => { const d = M.S.s.day; for (let n = 0; M.S.s.day === d && n < 5000; n++) { if (M.S.s.ask) answer(pick); M.tick(.1); } assert.equal(M.S.s.day, d + 1); };
-const answer = pick => { const o = M.card().o; for (const i of [Math.min(pick, o.length - 1), 0, 1, 2, 3]) if (o[i] && M.affords(i)) return M.decide(i); };
+const answer = pick => { const o = M.card().o; for (const i of [Math.min(pick, o.length - 1), 0, 1, 2, 3]) if (o[i]) return M.decide(i); };
 const calm = s => { s.askIn = 1e9; }; // tắt tình huống để đo riêng dòng tiền
 
 test('mọi tình huống có 3 hoặc 4 lựa chọn, hậu quả đều là loại đã biết, việc nối tiếp có thật', () => {
-  const known = new Set(['m', 'q', 'h', 'w', 'p', 't', 's', 'g', 'days', 'd', 'loan', 'later', 'crew']);
+  const known = new Set(['m', 'q', 'h', 'w', 'p', 't', 's', 'g', 'days', 'd', 'loan', 'later', 'crew', 'r', 'perm', 'clear']);
   for (const [id, c] of Object.entries(CARDS)) {
     assert.ok(c.o.length >= 3 && c.o.length <= 4, id); assert.ok(c.t && c.d && c.who.length === 2, id);
-    for (const { t, e } of c.o) { assert.ok(t.length < 40, t); for (const k in e) assert.ok(known.has(k), `${id} ${k}`); if (e.d) assert.ok(DIR[e.d[0]], id); if (e.later) assert.ok(CARDS[e.later[1]].link, id); if (e.days) assert.ok(e.p || e.t || e.s || e.g || e.h || e.w, id); }
+    for (const { t, e } of c.o) { assert.ok(t.length < 40, t); for (const k in e) assert.ok(known.has(k), `${id} ${k}`); if (e.d) assert.ok(DIR[e.d[0]], id); if (e.later) assert.ok(CARDS[e.later[1]].link, id); if (e.days) assert.ok(e.p || e.t || e.s || e.g || e.h || e.w, id); if (e.r) assert.ok(e.perm, id); }
   }
 });
 test('không lựa chọn nào hơn hẳn mọi lựa chọn khác trong cùng tình huống', () => {
-  const v = e => ({ m: (e.m || 0) + (e.loan ? -.1 : 0), q: e.q || 0, h: e.h || 0, w: e.w || 0, p: e.p || 0, t: e.t || 0, s: -(e.s || 0), g: -(e.g || 0) });
+  const v = e => ({ m: (e.m || 0) + (e.loan ? -.1 : 0), q: e.q || 0, h: e.h || 0, w: e.w || 0, p: e.p || 0, t: e.t || 0, s: -(e.s || 0), g: -(e.g || 0), r: -(e.r || 0) });
   for (const [id, c] of Object.entries(CARDS)) if (!c.o.some(x => x.e.loan)) c.o.forEach((a, i) => { if (a.e.d || a.e.later || a.e.crew || a.e.loan) return; const A = v(a.e), best = c.o.every((b, j) => i === j || Object.entries(v(b.e)).every(([k, x]) => A[k] >= x)); assert.ok(!best, `${id}: ${a.t}`); });
 });
 test('trung tâm tự bán hàng, cuối ngày trả lương và tiền nhập hàng', () => {
   const s = M.newGame(); M.warm(); calm(s); const m = s.money; run(D.DAY - 1); assert.equal(s.day, 1); assert.ok(s.today.sold > 0 && s.today.goods > 0); assert.equal(s.money, m + s.today.sold);
-  const b = M.bills(); assert.equal(b.wages, 2 * 0 + s.floors[0].units.filter(Boolean).reduce((n, u) => n + M.wage(u, 0), 0)); assert.equal(b.total, b.wages + b.goods); run(1.5); assert.equal(s.day, 2); assert.ok(s.money < m + s.stats.earned); assert.equal(s.hist.length, 1);
+  const b = M.bills(); assert.equal(b.wages, 2 * 0 + s.floors[0].units.filter(Boolean).reduce((n, u) => n + M.wage(u, 0), 0)); assert.equal(b.land, M.rent()); assert.ok(b.land > 0); assert.equal(b.total, b.wages + b.goods + b.land); run(1.5); assert.equal(s.day, 2); assert.ok(s.money < m + s.stats.earned); assert.equal(s.hist.length, 1);
 });
 test('cứ 5 ngày đóng thuế một lần trên phần lãi, lỗ thì không phải đóng', () => {
   const s = M.newGame(); calm(s); s.day = 4; assert.equal(M.taxLeft(), 1); assert.equal(M.bills().taxNow, 0); s.day = 5; s.profit = 10000; assert.equal(M.taxLeft(), 0); assert.ok(M.bills().taxNow > 1000); nextDay(); assert.equal(s.profit, 0); assert.equal(M.taxLeft(), 4);
@@ -46,11 +47,12 @@ test('có bốn tiệm thì được hỏi bán hàng kiểu nào, chỉ hỏi m
   const s = M.newGame(); s.money = 1e6; assert.notEqual(M.nextCard(), 'four'); fill(0, 4); assert.equal(M.nextCard(), 'four'); s.ask = 'four'; const p = M.rate('p'), t = M.rate('t'), q = s.q; M.decide(0); assert.ok(M.rate('p') > p && M.rate('t') < t && s.q > q); assert.equal(s.dir.lux, 2); s.day += 100; for (let i = 0; i < 60; i++) assert.notEqual(M.nextCard(), 'four');
 });
 test('tác dụng có hạn thì hết, chuyện hẹn trước thì tới đúng ngày', () => {
-  const s = M.newGame(); s.ask = 'rain'; M.decide(2); calm(s); assert.ok(M.rate('t') < .85); for (let i = 0; i < 3; i++) nextDay(); assert.equal(M.rate('t'), 1); assert.equal(s.temp.length, 0);
+  const s = M.newGame(); s.ask = 'rain'; M.decide(2); calm(s); assert.ok(M.rate('t') < .9); for (let i = 0; i < 3; i++) nextDay(); assert.equal(M.rate('t'), 1); assert.equal(s.temp.length, 0);
   s.ask = 'raise'; s.day = 10; M.decide(2); assert.deepEqual(s.later, [{ day: 14, id: 'strike' }]); s.day = 13; assert.notEqual(M.nextCard(), 'strike'); s.day = 14; assert.equal(M.nextCard(), 'strike'); s.ask = 'strike'; M.decide(0); assert.equal(s.later.length, 0);
 });
-test('không đủ xu thì lựa chọn bị khoá, nhưng luôn còn ít nhất một lựa chọn', () => {
-  const s = M.newGame(); s.money = 0; for (const id in CARDS) { s.ask = id; const o = CARDS[id].o; assert.ok(o.some((x, i) => M.affords(i)), id); } s.ask = 'seven'; const i = CARDS.seven.o.findIndex(x => x.e.m < 0); assert.equal(M.decide(i).ok, false); assert.equal(s.ask, 'seven');
+test('không đủ xu thì vẫn chọn được, phần thiếu thành khoản vay có hạn trả', () => {
+  const s = M.newGame(); s.money = 100; s.ask = 'seven'; const i = CARDS.seven.o.findIndex(x => x.e.m < 0), miss = M.lack(CARDS.seven.o[i].e); assert.ok(miss > 0); assert.ok(M.decide(i).ok); assert.ok(s.money >= 0 && s.money < 1); assert.equal(s.loans[0].n, M.debt(miss)); assert.ok(s.loans[0].n > miss);
+  for (const id in CARDS) CARDS[id].o.forEach((x, k) => { const g = M.newGame(); g.money = 0; g.ask = id; assert.ok(M.decide(k).ok, id); assert.ok(g.money >= 0, id); });
 });
 test('đi sâu một hướng thì lên cấp và có lợi thế riêng', () => {
   const s = M.newGame(), u = s.floors[0].units[0], base = { p: M.price(u, 0), t: M.traffic(), g: M.goods(u, 0), v: M.serveTime(u) }; assert.equal(M.lead().lvl, 0);
@@ -74,7 +76,7 @@ test('bản lưu của ba lối chơi cũ đều mở được: giữ tiền, t�
   for (const rules of [undefined, 2, 3]) {
     const s = M.newGame(), old = { v: 1, mgr: 1, name: 'Cũ', cityId: 0, branch: 1, money: 1000, floor: 0, floors: JSON.parse(JSON.stringify(s.floors)), book: { mup: 2 }, gift: { day: '', streak: 0 }, sound: true, coach: 3, saved: Date.now(), stats: { served: 9 } }; if (rules) old.rules = rules;
     old.floors.forEach(f => { f.units.length = 6; f.units.forEach(u => { if (u) { u.up = { machine: 2, seats: 1, decor: 0 }; u.crew = 2; if (rules === 3) Object.assign(u, { stars: 3, best: 9, heat: 2 }); else Object.assign(u, { cash: 50, up: { ...u.up, till: 1 } }); } }); }); if (rules !== 3) old.staff = [{ role: 'cashier', floor: 0 }, { role: 'baker', floor: 1 }];
-    const raw = JSON.stringify(old); globalThis.localStorage = { getItem: () => raw, setItem() {}, removeItem() {} }; assert.equal(M.load(), true); const d = M.S.s; assert.deepEqual([d.rules, d.money, d.book.mup, d.day, d.staff], [4, rules === 3 ? 1000 : 1000 + 18000 + 100 + 5000, 2, 1, undefined]); assert.equal(d.floors[0].units.length, D.UNITS); const u = d.floors[0].units[0]; assert.deepEqual([u.crew, u.up, u.stars], [2, { machine: 2, seats: 1, decor: 0 }, undefined]); for (let i = 0; i < 4; i++) nextDay(i); assert.ok(Number.isFinite(d.money)); delete globalThis.localStorage;
+    const raw = JSON.stringify(old); globalThis.localStorage = { getItem: () => raw, setItem() {}, removeItem() {} }; assert.equal(M.load(), true); const d = M.S.s; assert.deepEqual([d.rules, d.money, d.book.mup, d.day, d.staff], [5, rules === 3 ? 1000 : 1000 + 18000 + 100 + 5000, 2, 1, undefined]); assert.equal(d.floors[0].units.length, D.UNITS); const u = d.floors[0].units[0]; assert.deepEqual([u.crew, u.up, u.stars], [2, { machine: 2, seats: 1, decor: 0 }, undefined]); for (let i = 0; i < 4; i++) nextDay(i); assert.ok(Number.isFinite(d.money)); delete globalThis.localStorage;
   }
 });
 test('đang hỏi thì lưu và mở lại vẫn còn nguyên tình huống', () => {
@@ -84,7 +86,7 @@ test('tua nhanh ×3 bán được gấp ba trong cùng thời gian', () => {
   const s = M.newGame(); calm(s); s.speed = 3; run(10); assert.ok(Math.abs(s.clock - 30) < .5); M.tick(1, true); assert.ok(Math.abs(s.clock - 30) < .5);
 });
 test('vắng mặt thì vẫn có lãi nhưng ít, lỗ thì không bị trừ', () => {
-  const s = M.newGame(); s.hist = [1200, 1200]; s.saved = Date.now() - 3600e3; const n = M.offline(); assert.ok(Math.abs(n - 3600) < 20); s.saved = Date.now() - 100 * 3600e3; assert.ok(M.offline() <= 14400); s.hist = [-900]; s.saved = Date.now() - 3600e3; assert.equal(M.offline(), 0);
+  const s = M.newGame(); s.hist = [1200, 1200]; s.saved = Date.now() - 3600e3; const n = M.offline(); assert.ok(Math.abs(n - 3600) < 20, String(n)); s.saved = Date.now() - 100 * 3600e3; assert.ok(M.offline() <= 14400); s.hist = [-900]; s.saved = Date.now() - 3600e3; assert.equal(M.offline(), 0);
 });
 test('khách quý tự ghé khi đủ tiệm, cặp thì phải đứng sát nhau', () => {
   const s = M.newGame(); calm(s); assert.equal(M.guestSpot(0, M.guestDef('mup')), 0); assert.equal(M.guestSpot(0, M.guestDef('doi2')), -1); assert.equal(M.guestSpot(0, M.guestDef('dn1')), -1); for (let i = 0; i < 25 && M.bookCount() < 2; i++) { s.money = 1e5; nextDay(); } assert.deepEqual(Object.keys(s.book).sort(), ['bong', 'mup']); assert.ok(M.bookBonus() > 1);
@@ -149,4 +151,35 @@ test('quà mỗi ngày: một lần một ngày, liên tiếp thì lớn dần, 
   const s = M.newGame(); assert.equal(M.giftReady(), false); s.gift = { day: '', streak: 0 };
   let last = 0; for (let d = 1; d <= 7; d++) { const day = `2027-01-0${d}`, m = s.money, r = M.claimGift(day); assert.equal(r.n, d); assert.ok(r.coins > last); last = r.coins; assert.equal(s.money, m + r.coins); assert.equal(M.claimGift(day).ok, false); assert.equal(!!r.guest, d === 7); }
   assert.equal(M.bookCount(), 1); assert.equal(M.giftDay('2027-01-20'), 1);
+});
+
+// ---------- đầu tư ----------
+test('cổ phiếu: mua bán mất phí, có mức giữ tối đa, mỗi tối có cổ tức, giá lên thì lời', () => {
+  const s = M.newGame(); calm(s); s.money = 10000; const v0 = M.value(), r = M.buyStock('food', 2000); assert.ok(r.ok); assert.equal(s.money, 8000); assert.ok(Math.abs(M.held('food') - 2000 * (1 - K.FEE)) < 5); assert.ok(v0 - M.value() < 40); s.mk.co.food.heat *= 1.3; const up = M.sellStock('food'); assert.ok(up.gain > 400); assert.equal(s.mk.hold.food, undefined); assert.equal(M.sellStock('food').ok, false);
+  s.money = 1e6; for (let i = 0; i < 40; i++) M.buyStock('fun'); assert.ok(M.held('fun') <= M.value() * K.CAP * 1.02); s.money = 0; assert.equal(M.buyStock('food').ok, false);
+});
+test('nhu cầu thị trường làm giá bán của tiệm cùng ngành lên xuống, mùa ế thì cả khu bán rẻ đi', () => {
+  const s = M.newGame(), u = s.floors[0].units[0], p = M.price(u, 0); s.mk.co.market.heat = 1.4; assert.ok(M.price(u, 0) > p * 1.15); s.mk.co.market.heat = 1; s.mk.season = { dir: -1, left: 2 }; assert.ok(M.price(u, 0) < p * .7);
+});
+test('thị trường 400 ngày: nhu cầu trong khoảng, tin đúng khoảng 3 trên 4, mùa nào cũng được báo trước', () => {
+  const mk = K.newMarket(); let ok = 0, n = 0, slump = 0; for (let d = 0; d < 4000; d++) { const t = mk.news && { ...mk.news }; K.step(mk); if (t) { n++; ok += mk.co[t.k].dir === t.dir; } for (const k of K.KEYS) assert.ok(mk.co[k].heat >= .6 && mk.co[k].heat <= 1.6); slump += mk.season?.dir < 0; } assert.ok(ok / n > .68 && ok / n < .82, String(ok / n)); assert.ok(slump / 4000 > .08 && slump / 4000 < .25);
+});
+test('hùn vốn: trừ tiền ngay, đúng ngày thì có kết quả, thắng lời và thua lỗ', () => {
+  const s = M.newGame(); calm(s); s.money = 5000; s.day = 3; s.ask = 'deal_lend'; const e = M.card().o[2].e.bet; M.decide(2); assert.equal(s.money, 5000 - e.n); assert.equal(s.mk.bets.length, 1); let done = null; M.on((t, d) => { if (t === 'day' && d.done.length && M.S.s === s) done = d.done[0]; }); for (let i = 0; i < e.days; i++) { calm(s); nextDay(); } assert.ok(done); assert.equal(done.got, Math.round(e.n * (done.win ? e.up : e.dn))); assert.equal(s.mk.bets.length, 0);
+});
+test('mục tiêu của cổ đông: tới hạn thì đạt được thưởng, trượt bị phạt, rồi có mục tiêu mới', () => {
+  for (const win of [true, false]) { const s = M.newGame(); calm(s); s.day = s.goal.day; if (win) s.money = 1e5; s.clock = D.DAY - .05; M.tick(.1); assert.equal(s.day, 11); assert.ok(s.later.some(l => l.id === (win ? 'boardok' : 'boardbad'))); assert.equal(s.goal.day, 20); assert.ok(s.goal.need > s.goal.from); }
+  const s = M.newGame(); s.ask = 'boardok'; const p = M.rate('p'); M.decide(0); s.day += 50; assert.ok(M.rate('p') > p);
+});
+test('bán lại tiệm được một phần giá, luôn giữ ít nhất hai tiệm', () => {
+  const s = M.newGame(); assert.equal(M.sellShop(0, 0).ok, false); s.money = 1e5; fill(0, 4); const v = M.value(), m = s.money, r = M.sellShop(0, 2); assert.ok(r.ok && s.money === m + r.n && r.n > 0); assert.ok(M.value() < v); assert.equal(s.floors[0].units[2], null);
+});
+test('để yên hai tiệm thì về sau lỗ, nợ quá tài sản thì có người cứu, không bị kẹt', () => {
+  const s = M.newGame(); s.day = 40; s.money = 300; for (let i = 0; i < 25; i++) nextDay(3); assert.ok(s.hist.filter(x => x < 0).length >= 4); assert.ok(s.asked.broke !== undefined || M.value() >= 0);
+});
+test('bản lưu 1.1 mở được: giữ nguyên ngày, tiền, hướng đi, có thêm thị trường và mục tiêu', () => {
+  const s = M.newGame(); s.money = 7777; s.day = 12; s.dir.pop = 5; const old = JSON.parse(JSON.stringify(s)); for (const k of ['mk', 'goal', 'perk', 'wins']) delete old[k]; old.rules = 4; old.clock = 58; old.ask = 'short'; const raw = JSON.stringify(old); globalThis.localStorage = { getItem: () => raw, setItem() {}, removeItem() {} }; assert.ok(M.load()); const d = M.S.s; assert.deepEqual([d.rules, d.money, d.day, d.dir.pop, d.ask], [5, 7777, 12, 5, null]); assert.ok(d.goal.day === 21 && d.mk.co.food && d.clock < D.DAY); for (let i = 0; i < 3; i++) nextDay(i); delete globalThis.localStorage;
+});
+test('bán cổ phiếu hay bán tiệm mà vẫn chưa đủ trả thì phần còn lại thành nợ, không được xoá', () => {
+  const s = M.newGame(); calm(s); s.money = 1000; M.buyStock('food', 300); s.money = 200; s.loans = [{ n: 4000, due: 1 }]; s.clock = D.DAY - .05; M.tick(.1); assert.equal(s.ask, 'short'); const o = M.card().o, i = o.findIndex(x => x.e.dump); assert.ok(i >= 0 && o[i].e.rest > 1000); M.decide(i); assert.equal(s.day, 2); assert.equal(s.loans.length, 1); assert.ok(s.loans[0].n > o[i].e.rest); assert.equal(M.stocks(), 0);
 });
