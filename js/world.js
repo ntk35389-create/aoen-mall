@@ -2,7 +2,6 @@
 import * as D from './data.js';
 import * as M from './sim.js';
 import { drawCat, setImages } from './rig.js';
-import { GOODS } from './rigdata.js';
 import { buildFloor, shopArt, putShop, spotIn, FRONT } from './mall.js';
 const { S, clamp } = M;
 
@@ -18,7 +17,7 @@ export const preRoom = id => Promise.all(roomArt(id).map(k => img[k] || load(k))
 let cv, cx, W = 1, H = 1, dpr = 1, onTap = () => {}, time = 0, press = null, hint = null, held = 0; // held: số ngón đang đặt trên sảnh
 /** Tuỳ chọn hiển thị: calm giảm chuyển động, text phóng chữ trong cảnh. */
 export const opt = { calm: false, text: 1 };
-/** Chỉ tay vào một chỗ trong cảnh khi hướng dẫn: 'shop', 'cash', 'empty', 'guest' hoặc null. */
+/** Chỉ tay vào một chỗ trong cảnh khi hướng dẫn: 'shop', 'empty' hoặc null. */
 export const point = h => { hint = h; };
 const bob = (sp, a, ph = 0) => opt.calm ? 0 : Math.sin(time * sp + ph) * a;
 const fs = (size, min = 11.5) => Math.max(size, min / cam.z) * opt.text; // chữ trong cảnh không bao giờ nhỏ hơn 11 điểm trên màn hình
@@ -37,9 +36,9 @@ export function init(canvas, tap) {
 function resize() {
   const r = cv.getBoundingClientRect(); if (!r.width) return;
   W = r.width; H = r.height; dpr = Math.min(3, window.devicePixelRatio || 1);
-  cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); limit();
+  cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); if (S.shift) home(); else limit();
 }
-export function home() { cam.z = baseZ(); [cam.x, cam.y] = S.room ? [450, 640] : [D.MALL.cx, D.MALL.yb - 5]; cam.vx = cam.vy = 0; cam.to = null; limit(); }
+export function home() { cam.z = baseZ(); [cam.x, cam.y] = S.room ? [450, 640] : [D.MALL.cx, D.MALL.yb - 5]; cam.vx = cam.vy = 0; cam.to = null; if (!S.shift) return limit(); if (H < 520 && W > H) { cam.z = Math.min((H - 64) / 560, (W - 300) / 900); cam.x = (W / 2 - 8) / cam.z; cam.y = 370 + (H / 2 - 62) / cam.z; } else cam.y = (H / 2 - 96) / cam.z; } // máy nằm ngang: phòng bên trái, khay bên phải
 /** Giới hạn của khung nhìn: [trái, phải, trên, dưới]. */
 function bounds() {
   const d = dim(), hw = W / 2 / cam.z, lo = (H / 2 - (S.room ? 92 : 0)) / cam.z, hi = d.h - (H / 2 - (S.room ? BOT : 0)) / cam.z;
@@ -67,6 +66,7 @@ function bind() {
   const pos = e => { const r = cv.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
   const mid = () => { const [a, b] = [...pt.values()]; return { x: (a[0] + b[0]) / 2, y: (a[1] + b[1]) / 2, d: Math.hypot(a[0] - b[0], a[1] - b[1]) || 1 }; };
   cv.addEventListener('pointerdown', e => {
+    if (S.shift) { const [x, y] = toWorld(...pos(e)), i = SEAT_X.findIndex(v => Math.abs(v - x) < 135); if (i >= 0 && y > 380 && y < 900) onTap('seat', i); return; } // đang đứng ca: khung nhìn đứng yên
     try { cv.setPointerCapture(e.pointerId); } catch { /* con trỏ giả lập */ }
     if (!pt.size) { moved = 0; press = hit(...toWorld(...pos(e))); } pt.set(e.pointerId, pos(e)); held = pt.size; cam.vx = cam.vy = 0; cam.to = null; last = performance.now();
     if (pt.size === 2) { pinch = mid(); moved = 99; press = null; }
@@ -88,23 +88,20 @@ function bind() {
     }
   };
   cv.addEventListener('pointerup', end); cv.addEventListener('pointercancel', end);
-  cv.addEventListener('wheel', e => { e.preventDefault(); cam.to = null; const [x, y] = pos(e); if (e.ctrlKey || !e.shiftKey) zoomAt(x, y, cam.z * Math.exp(-clamp(e.deltaY, -80, 80) * .004)); else { cam.x += e.deltaY / cam.z; limit(); } }, { passive: false });
+  cv.addEventListener('wheel', e => { e.preventDefault(); if (S.shift) return; cam.to = null; const [x, y] = pos(e); if (e.ctrlKey || !e.shiftKey) zoomAt(x, y, cam.z * Math.exp(-clamp(e.deltaY, -80, 80) * .004)); else { cam.x += e.deltaY / cam.z; limit(); } }, { passive: false });
 }
 
-const TOPY = q => q.y - D.MALL.h - 26; // chỗ treo bong bóng tiền
+const TOPY = q => q.y - D.MALL.h - 22; // chỗ treo bảng sao
 function tap(x, y) { const h = hit(x, y); if (h) onTap(...h); return !!h; }
 /** Chỗ này chạm vào được gì: [loại, ô] hoặc null. */
 function hit(x, y) {
   const f = S.s.floors[S.s.floor]; if (f.state !== 'open') return null;
   if (S.room) {
-    const u = f.units[S.room.unit], R = u && D.room(u.id); if (!u) return null;
-    if (Math.abs(x - R.till[0]) < 130 && Math.abs(y - R.till[1] + 185) < 62 && ready(u)) return ['cash', S.room.unit];
+    const u = f.units[S.room.unit]; if (!u) return null;
     if (Math.abs(x - 450) < 130 && y > 1120) return ['out'];
     if (S.room.crew.some(a => Math.abs(x - a.x) < 60 && y < a.y && y > a.y - 210)) return ['crew'];
     return null;
   }
-  const g = S.guest; if (g?.st === 'stroll' && Math.abs(x - g.x) < Math.max(85, 30 / cam.z) && y > g.y - 300 && y < g.y + 40) return ['guest'];
-  for (const [i, q] of D.SLOTS.entries()) { const u = f.units[i]; if (u && ready(u) && Math.abs(x - q.x) < 100 && Math.abs(y - TOPY(q)) < 46) return ['cash', i]; }
   const { cx: mx0, yb, flat, sx, n, h } = D.MALL, up = D.wallY(x) - y, lx = Math.abs(x - mx0) - flat;
   if (Math.abs(x - mx0) < 115 && y < yb + 34 && y > yb - 330) return ['lift'];
   if (lx > 0 && lx < sx * n && up > -30 && up < h) { const i = Math.floor(lx / sx) * 2 + (x > mx0 ? 1 : 0); return [f.units[i] ? 'shop' : 'empty', i]; }
@@ -112,13 +109,13 @@ function hit(x, y) {
 }
 
 // ---------- vẽ ----------
-const shadow = (x, y, w, a = .2) => { cx.fillStyle = `rgba(110,60,70,${a})`; cx.beginPath(); cx.ellipse(x, y - 4, w / 2, w * .1, 0, 0, 7); cx.fill(); };
+const shadow = (x, y, w, a = .2) => { cx.fillStyle = `rgba(56,88,103,${a})`; cx.beginPath(); cx.ellipse(x, y - 4, w / 2, w * .1, 0, 0, 7); cx.fill(); };
 const sprite = (k, x, y, w, flip) => { const i = img[k], h = w * i.height / i.width; if (!flip) return cx.drawImage(i, x - w / 2, y - h, w, h); cx.save(); cx.translate(x, 0); cx.scale(-1, 1); cx.drawImage(i, -w / 2, y - h, w, h); cx.restore(); };
 function rr(x, y, w, h, r) { cx.beginPath(); cx.roundRect(x, y, w, h, r); }
 function pill(text, x, y, a, b, col, size = 26) {
   cx.font = `800 ${size}px "Baloo 2"`; const w = cx.measureText(text).width + size * 1.5, h = size * 1.75;
   const g = cx.createLinearGradient(0, y - h / 2, 0, y + h / 2); g.addColorStop(0, a); g.addColorStop(1, b);
-  cx.fillStyle = 'rgba(120,60,50,.26)'; rr(x - w / 2, y - h / 2 + 5, w, h, h / 2); cx.fill();
+  cx.fillStyle = 'rgba(47,91,113,.26)'; rr(x - w / 2, y - h / 2 + 5, w, h, h / 2); cx.fill();
   cx.fillStyle = g; cx.strokeStyle = '#fff'; cx.lineWidth = 4; rr(x - w / 2, y - h / 2, w, h, h / 2); cx.fill(); cx.stroke();
   cx.fillStyle = col; cx.textAlign = 'center'; cx.textBaseline = 'middle'; cx.fillText(text, x, y + size * .08);
 }
@@ -144,7 +141,7 @@ export function draw(dt, hold) {
   cx.setTransform(dpr, 0, 0, dpr, 0, 0); cx.imageSmoothingQuality = 'high';
   const view2 = () => cx.setTransform(dpr * cam.z, 0, 0, dpr * cam.z, dpr * (W / 2 - cam.x * cam.z), dpr * (H / 2 - cam.y * cam.z));
   if (view === 'room') { drawRoom(s, f, view2); return; }
-  cx.fillStyle = '#F6E3D6'; cx.fillRect(0, 0, W, H); // chỉ lộ ra khi kéo quá mép: cùng màu trong nhà
+  cx.fillStyle = '#EFEADD'; cx.fillRect(0, 0, W, H); // chỉ lộ ra khi kéo quá mép: cùng màu trong nhà
   view2(); cx.drawImage(floorArt(s.floor), 0, 0, D.WORLD.w, D.WORLD.h);
   if (view === 'open') { drawFloor(s, f); arrow(); } else drawRaw(s, f);
 }
@@ -168,7 +165,7 @@ const LED = [['led0', .74, ['MÈO ƠI,', 'ĐI AOEN', 'CHƠI ĐI!'], '#0F7F78'], 
 function led() {
   const w = 640, h = 300, x = D.MALL.cx - w / 2, y = D.MALL.yb - D.MALL.h - 32 - h; if (!seen(D.MALL.cx, y + h, w, h)) return;
   cx.fillStyle = '#C9A58E'; for (const a of [90, w - 98]) cx.fillRect(x + a, y - 330, 8, 330);
-  cx.fillStyle = 'rgba(100,60,70,.25)'; rr(x - 6, y + 4, w + 12, h + 16, 20); cx.fill(); cx.fillStyle = '#5B4450'; rr(x - 12, y - 12, w + 24, h + 24, 18); cx.fill();
+  cx.fillStyle = 'rgba(56,81,94,.25)'; rr(x - 6, y + 4, w + 12, h + 16, 20); cx.fill(); cx.fillStyle = '#5B4450'; rr(x - 12, y - 12, w + 24, h + 24, 18); cx.fill();
   const n = Math.floor(time / 7), p = opt.calm ? 1 : clamp((time % 7) * 1.6, 0, 1); cx.save(); rr(x, y, w, h, 8); cx.clip();
   const slide = (k, dx) => { const [im, tx, lines, col] = LED[k % 2], m = img[im]; cx.drawImage(m, 0, 0, m.width, m.height, x + dx, y, w, h); cx.textAlign = 'center'; cx.textBaseline = 'middle'; cx.lineJoin = 'round'; cx.lineWidth = 9; cx.strokeStyle = '#fff'; cx.fillStyle = col; cx.font = '800 46px "Baloo 2"'; lines.forEach((t, i) => { const Y = y + h / 2 + (i - 1) * 54; cx.strokeText(t, x + dx + w * tx, Y); cx.fillText(t, x + dx + w * tx, Y); }); };
   const e = opt.calm ? 1 : 1 - (1 - p) ** 3; if (p < 1 && n) slide(n - 1, -w * e); slide(n, n ? w * (1 - e) : 0); cx.restore();
@@ -200,58 +197,35 @@ function drawFloor(s, f) {
     let alpha = 1; for (const e of D.ENTRY) alpha = Math.min(alpha, Math.hypot(c.x - e.x, c.y - e.y) / 60); const u = c.st === 'go' ? c.unit : c.last ?? -1; if (u >= 0) { const [x, y] = D.SLOTS[u].door, d = Math.hypot(c.x - x, c.y - y); if (d < 46) alpha = Math.min(alpha, d / 46); }
     list.push([c.y, () => person(c, { k: c.k, x: c.x, y: c.y, dir: c.dir, ph: c.ph, back: c.back, mode: c.path.length ? 'walk' : 'wait', item: c.item, joy: c.joy, alpha })]);
   }
-  for (const a of w.crew) {
-    const p = M.staffBy(a.id); if (!p) continue; const g = D.GEAR[p.role];
-    list.push([a.y, () => { person(a, { k: p.cat, x: a.x, y: a.y, dir: a.dir, ph: a.ph, back: a.back && !a.act, mode: a.act ? g.act : 'walk', hat: g.hat, tool: g.tool }); pill(p.name, a.x, a.y - (g.hat ? 174 : 154) * M.depth(a.y), '#D0607F', '#B94467', '#fff', fs(17)); }]);
-  }
-  const g = S.guest?.fl === s.floor ? S.guest : null;
-  if (g) list.push([g.y, () => guestCat(g)]);
   list.sort((a, b) => a[0] - b[0]).forEach(l => l[1]());
   for (const p of FRONT(s.floor)) if (seen(p.x, p.y, p.w, p.w * 1.3)) sprite(p.k, p.x, p.y, p.w, p.flip);
   f.units.forEach((u, i) => {
     const q = D.SLOTS[i]; if (!u) return;
-    if (ready(u)) cashBubble(u, q.x, TOPY(q) + bob(3, 5, i), press?.[0] === 'cash' && press[1] === i);
+    const hot = s.rush?.fl === s.floor && s.rush.unit === i; starSign(u, q.x, TOPY(q) - (hot ? 34 : 0)); if (hot) pill('Đông khách ×2', q.x, TOPY(q) + 16 + bob(3, 5), '#FFE88A', '#FFB62B', '#344351', fs(24, 12));
     if (press?.[1] === i && press[0] === 'shop') glow(q);
   });
-  for (const [i, k] of M.pairsOn(s.floor)) { const a = D.SLOTS[i], b = D.SLOTS[k]; heart((a.x + b.x) / 2, (a.y + b.y) / 2 - D.MALL.h + 14 + bob(2.4, 3, i), fs(24, 10)); }
-  if (g?.st === 'stroll') wish(g);
+  for (const [i, k] of M.pairsOn(s.floor)) { const a = D.SLOTS[i], b = D.SLOTS[k]; heart((a.x + b.x) / 2, (a.y + b.y) / 2 - D.MALL.h + 60 + bob(2.4, 3, i), fs(24, 10)); }
   if (press?.[0] === 'empty') glow(D.SLOTS[press[1]]);
-  const next = f.units.findIndex(u => !u); if (next >= 0 && s.money >= 3000) { const q = D.SLOTS[next]; pill('+ Mở tiệm', q.x, q.y - 40 + bob(3, 4), '#FFE88A', '#FFB62B', '#6B3F2E', fs(27, 12)); }
+  const next = f.units.findIndex(u => !u); if (next >= 0 && s.money >= 2000 * D.FLOOR_MULT[s.floor]) { const q = D.SLOTS[next]; pill('+ Mở tiệm', q.x, q.y - 40 + bob(3, 4), '#FFE88A', '#FFB62B', '#3D4F5F', fs(27, 12)); }
   if (press?.[0] === 'lift') { cx.fillStyle = 'rgba(255,255,255,.38)'; rr(D.MALL.cx - 100, D.MALL.yb - 420, 200, 440, 60); cx.fill(); }
   floats();
 }
-/** Khách quý: to hơn khách thường, đứng trên vòng sáng vàng. */
-function guestCat(g) {
-  const z = M.depth(g.y) * M.HALL * 1.15, r = 1 + bob(4, .08);
-  if (g.st === 'stroll') { cx.save(); cx.fillStyle = 'rgba(255,205,70,.42)'; cx.strokeStyle = '#FFB62B'; cx.lineWidth = 6; cx.beginPath(); cx.ellipse(g.x, g.y - 3, 76 * r, 27 * r, 0, 0, 7); cx.fill(); cx.stroke(); cx.restore(); }
-  person(g, { k: g.def.cat, x: g.x, y: g.y, dir: g.dir, ph: g.ph, back: g.back && g.path.length > 0, mode: g.path.length ? 'walk' : 'wave', hat: g.def.hat, joy: g.joy, scale: z });
+/** Ba sao của tiệm, treo trên bảng hiệu. */
+function starSign(u, x, y) {
+  const z = fs(25, 11), w = z * 3.9, h = z * 1.5; cx.fillStyle = 'rgba(255,253,246,.94)'; cx.strokeStyle = u.stars >= 3 ? '#F2A32B' : '#D9D2C2'; cx.lineWidth = 3.5; rr(x - w / 2, y - h / 2, w, h, h / 2); cx.fill(); cx.stroke();
+  for (let i = 0; i < 3; i++) star(x + (i - 1) * z * 1.12, y, z * .52, i < u.stars ? '#F5A91F' : '#D8D2C6');
 }
-function item(k, x, y, size) { const a = GOODS[k], w = a[2] >= a[3] ? size : size * a[2] / a[3], h = a[2] >= a[3] ? size * a[3] / a[2] : size; cx.drawImage(img.goods, a[0], a[1], a[2], a[3], x - w / 2, y - h / 2, w, h); }
-/** Bong bóng "mình muốn món này" trên đầu khách quý; cặp tiệm thì hai món. */
-function wish(g) {
-  const k = fs(30, 16) / 30, need = g.def.need, w = (need.length > 1 ? 130 : 78) * k, h = 74 * k, y = g.y - 205 * M.depth(g.y) * 1.1 - h / 2 + bob(3, 5);
-  cx.fillStyle = '#FFF7D6'; cx.strokeStyle = '#F2A32B'; cx.lineWidth = 5; cx.beginPath(); cx.moveTo(g.x - 12, y + h / 2 - 2); cx.lineTo(g.x, y + h / 2 + 16); cx.lineTo(g.x + 12, y + h / 2 - 2); cx.fill(); rr(g.x - w / 2, y - h / 2, w, h, h / 2); cx.fill(); cx.stroke();
-  need.forEach((id, i) => item(D.GOOD[id] || 'bag', g.x + (need.length > 1 ? (i ? 1 : -1) * 27 * k : 0), y, 50 * k));
-}
+function star(x, y, r, col) { cx.fillStyle = col; cx.beginPath(); for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, q = i % 2 ? r * .46 : r; cx.lineTo(x + Math.cos(a) * q, y + Math.sin(a) * q); } cx.fill(); }
 function heart(x, y, r) {
-  cx.save(); cx.translate(x, y); cx.fillStyle = '#fff'; cx.strokeStyle = '#E8A0B0'; cx.lineWidth = 3; cx.beginPath(); cx.arc(0, 0, r, 0, 7); cx.fill(); cx.stroke();
+  cx.save(); cx.translate(x, y); cx.fillStyle = '#fff'; cx.strokeStyle = '#A0D0E8'; cx.lineWidth = 3; cx.beginPath(); cx.arc(0, 0, r, 0, 7); cx.fill(); cx.stroke();
   cx.scale(r / 16, r / 16); cx.fillStyle = '#E84A6F'; cx.beginPath(); cx.moveTo(0, 9); cx.bezierCurveTo(-18, -3, -7, -15, 0, -5); cx.bezierCurveTo(7, -15, 18, -3, 0, 9); cx.fill(); cx.restore();
 }
 /** Sáng lên khi ngón tay đang đặt vào một tiệm. */
 function glow(q) { cx.save(); cx.translate(q.x, q.y); cx.transform(q.side, .5, 0, 1, 0, 0); cx.fillStyle = 'rgba(255,255,255,.34)'; cx.strokeStyle = '#FFC94A'; cx.lineWidth = 9; rr(-D.MALL.sx / 2 + 4, -D.MALL.h + 4, D.MALL.sx - 8, D.MALL.h - 8, 14); cx.fill(); cx.stroke(); cx.restore(); }
-/** Bong bóng chỉ hiện khi két đã đủ đáng để thu (hoặc đang được chỉ dẫn), để màn hình đỡ rối. */
-const ready = u => u.cash > 0 && (u.cash >= M.tillMax(u) * .25 || S.s.coach === 1);
-function cashBubble(u, x, y, hot) {
-  const full = u.cash >= M.tillMax(u), r = fs(25, 13) * (hot ? 1.18 : 1);
-  cx.fillStyle = full ? '#C92F45' : '#fff'; cx.strokeStyle = full ? '#fff' : '#E8B98C'; cx.lineWidth = 4; cx.beginPath(); cx.moveTo(x - 10, y + r - 3); cx.lineTo(x, y + r + 13); cx.lineTo(x + 10, y + r - 3); cx.fill();
-  cx.beginPath(); cx.arc(x, y, r, 0, 7); cx.fill(); cx.stroke(); coin(x, y, r * .66);
-}
-/** Số xu bay lên ở mỗi tiệm vừa thu. */
-export const pops = got => got.forEach(([i, n]) => { const q = D.SLOTS[i]; S.fx.push({ x: q.x, y: TOPY(q), text: '+' + M.fmt(n), kind: 'coin', t: 0 }); });
 /** Mũi tên hướng dẫn: chỉ xuống đúng chỗ, hoặc nằm ở mép màn hình chỉ về phía đó. */
 function arrow() {
-  if (!hint || S.room || (hint === 'guest' && !S.guest)) return; const f = S.s.floors[S.s.floor], i = hint === 'guest' ? 0 : hint === 'cash' ? f.units.findIndex(u => u?.cash > 0) : hint === 'empty' ? f.units.indexOf(null) : f.units.findIndex(Boolean); if (i < 0) return;
-  const q = D.SLOTS[i], [X, Y] = hint === 'guest' ? toScreen(S.guest.x, S.guest.y - 330) : toScreen(q.x, hint === 'cash' ? TOPY(q) - 30 : q.y - 250), x = clamp(X, 34, W - 34), y = clamp(Y, 190, H - 230), off = Math.hypot(X - x, Y - y) > 6, a = off ? Math.atan2(Y - y, X - x) : Math.PI / 2;
+  if (!hint || S.room) return; const f = S.s.floors[S.s.floor], i = hint === 'empty' ? f.units.indexOf(null) : f.units.findIndex(Boolean); if (i < 0) return;
+  const q = D.SLOTS[i], [X, Y] = toScreen(q.x, q.y - 250), x = clamp(X, 34, W - 34), y = clamp(Y, 190, H - 230), off = Math.hypot(X - x, Y - y) > 6, a = off ? Math.atan2(Y - y, X - x) : Math.PI / 2;
   cx.setTransform(dpr, 0, 0, dpr, 0, 0); cx.save(); cx.translate(x, y); cx.rotate(a); cx.translate(bob(4, 5) - (off ? 0 : 22), 0); cx.fillStyle = '#FFC23A'; cx.strokeStyle = '#fff'; cx.lineWidth = 4; cx.lineJoin = 'round'; cx.beginPath();
   [[22, 0], [0, -19], [0, -8], [-20, -8], [-20, 8], [0, 8], [0, 19]].forEach(([p, r], n) => n ? cx.lineTo(p, r) : cx.moveTo(p, r)); cx.closePath(); cx.stroke(); cx.fill(); cx.restore();
 }
@@ -273,6 +247,7 @@ function drawRoom(s, f, view2) {
   const i = S.room.unit, u = f.units[i]; if (!u) return; const id = u.id, R = D.room(id), cfg = D.ROOMS[id], bg = need('r_' + id), ct = need('c_' + id), isl = need('d_' + id), w = S.crowd[s.floor], { w: rw, h: rh } = D.ROOM;
   if (!bg) { cx.fillStyle = '#E9F7FF'; cx.fillRect(0, 0, W, H); return; }
   const [e0, e1] = edges(id, bg), [, y0] = toScreen(0, 0), [, y1] = toScreen(0, rh), g = cx.createLinearGradient(0, y0, 0, y1); g.addColorStop(0, e0); g.addColorStop(1, e1); cx.fillStyle = g; cx.fillRect(0, 0, W, H);
+  if (S.shift) { drawShift(S.shift, { id, cfg, R, bg, ct, isl }, view2); return; }
   view2(); cx.save(); rr(0, 0, rw, rh, 26); cx.clip(); cx.drawImage(bg, 0, 0, rw, rh); cx.restore();
   // thảm và lối ra
   cx.fillStyle = cfg.apron; cx.globalAlpha = .85; rr(330, 1136, 240, 74, 20); cx.fill(); cx.globalAlpha = 1; cx.strokeStyle = '#fff'; cx.lineWidth = 5; rr(340, 1144, 220, 58, 15); cx.stroke();
@@ -292,19 +267,53 @@ function drawRoom(s, f, view2) {
   }]);
   list.sort((a, b) => a[0] - b[0]).forEach(l => l[1]());
   // bảng tên nhân viên, thanh phục vụ, bong bóng tiền
-  const half = W / 2 / cam.z; for (const a of S.room.crew) { const z = fs(17), m = a.title.length * z * .29 + z; pill(a.title, clamp(a.x, Math.max(0, cam.x - half) + m, Math.min(rw, cam.x + half) - m), a.y - (a.hat === 'chef' || a.hat === 'party' ? 262 : a.hat ? 236 : 218) * M.roomDepth(a.y), '#fff', '#FFF1D0', '#6B3F2E', z); }
-  if (q.length && !q[0].path.length) { const p = clamp(w.serve[i] / M.serveTime(u, s.floor), 0, 1), [x, y] = [R.queue(0)[0], R.queue(0)[1] + 14]; cx.fillStyle = 'rgba(255,255,255,.92)'; rr(x - 80, y, 160, 18, 9); cx.fill(); cx.fillStyle = '#2FB98A'; rr(x - 76, y + 4, Math.max(10, 152 * p), 10, 5); cx.fill(); }
-  if (ready(u)) cashBubble(u, R.till[0], R.till[1] - 192 + bob(3, 4), press?.[0] === 'cash');
+  const half = W / 2 / cam.z; for (const a of S.room.crew) { const z = fs(17), m = a.title.length * z * .29 + z; pill(a.title, clamp(a.x, Math.max(0, cam.x - half) + m, Math.min(rw, cam.x + half) - m), a.y - (a.hat === 'chef' || a.hat === 'party' ? 262 : a.hat ? 236 : 218) * M.roomDepth(a.y), '#fff', '#FFF1D0', '#3D4F5F', z); }
+  if (q.length && !q[0].path.length) { const p = clamp(w.serve[i] / M.serveTime, 0, 1), [x, y] = [R.queue(0)[0], R.queue(0)[1] + 14]; cx.fillStyle = 'rgba(255,255,255,.92)'; rr(x - 80, y, 160, 18, 9); cx.fill(); cx.fillStyle = '#2FB98A'; rr(x - 76, y + 4, Math.max(10, 152 * p), 10, 5); cx.fill(); }
   if (press?.[0] === 'out') { cx.fillStyle = 'rgba(255,255,255,.4)'; rr(330, 1136, 240, 74, 20); cx.fill(); }
-  pill('Ra sảnh', 450, 1174, '#D0607F', '#C24F70', '#fff', fs(24, 12));
+  pill('Ra sảnh', 450, 1174, '#52A3CC', '#4395BE', '#fff', fs(24, 12));
   floats();
 }
+
+// ---------- đứng ca ----------
+export const SEAT_X = [165, 450, 735]; const SEAT_Y = 872, COL = Object.fromEntries(D.PAPERS.map(p => [p[0], p[1]]));
+const EMOJI = '"Apple Color Emoji","Noto Color Emoji","Segoe UI Emoji",sans-serif';
+function emoji(t, x, y, size) { cx.font = `${size}px ${EMOJI}`; cx.textAlign = 'center'; cx.textBaseline = 'middle'; cx.fillStyle = '#000'; cx.fillText(t, x, y + size * .06); }
+function drawShift(sh, { cfg, R, bg, ct, isl }, view2) {
+  const { w: rw, h: rh } = D.ROOM; view2(); cx.save(); rr(0, 0, rw, rh, 26); cx.clip(); cx.drawImage(bg, 0, 0, rw, rh); cx.restore();
+  const put = (im, o) => { if (im) { const h = o.w * im.height / im.width; shadow(o.x, o.y, o.w * 1.04, .26); cx.drawImage(im, o.x - o.w / 2, o.y - h, o.w, h); } };
+  const crew = S.room.crew.slice(0, 3), back = crew.map((a, i) => i ? [R.posts[i][0][0], R.posts[i][0][1]] : R.posts[0][0]);
+  crew.forEach((a, i) => { const [x, y] = back[i]; person(a, { k: a.cat, x, y, dir: x < 450 ? 1 : -1, ph: 0, mode: i ? a.act : 'serve', hat: a.hat, tool: a.tool, apron: cfg.apron }); });
+  put(ct, R.counter); if (R.island.y < 700) put(isl, R.island);
+  if (sh.t <= D.GOLD_TIME) { cx.fillStyle = `rgba(255,205,70,${.16 + bob(6, .06)})`; cx.fillRect(0, 0, rw, rh); }
+  sh.cats.forEach((c, i) => { if (c) guest(sh, c, i); }); sh.cats.forEach((c, i) => { if (c && c.st !== 'out') order(sh, c, i); });
+  floats();
+}
+function guest(sh, c, i) {
+  const out = c.st === 'out', k = out ? c.a : 1 - c.a, e = k * k, from = [-260, 0, 260][i], x = SEAT_X[i] + from * e, y = SEAT_Y + (i === 1 ? 330 * e : 0), low = c.st === 'wait' && c.pat < c.max * .3, z = 1.02;
+  if (c.vip) { cx.fillStyle = 'rgba(255,205,70,.5)'; cx.strokeStyle = '#FFB62B'; cx.lineWidth = 7; cx.beginPath(); cx.ellipse(x, y - 2, 108, 32, 0, 0, 7); cx.fill(); cx.stroke(); }
+  const face = i === 2 ? -1 : 1, shake = low && !opt.calm ? Math.sin(time * 34) * 4 : 0;
+  person(c, { k: c.look, x: x + shake, y, dir: out ? (i ? 1 : -1) : face, ph: time * 13, mode: out && !c.happy ? 'walk' : out ? 'cheer' : c.st === 'in' ? 'walk' : low ? 'order' : 'wait', hat: c.vip?.hat, joy: c.joy, scale: z, alpha: out ? 1 - e : 1 });
+}
+/** Bong bóng gọi món: món đã đưa thì mờ và có dấu tích, thanh dưới là độ kiên nhẫn. */
+function order(sh, c, i) {
+  const n = c.want.length, hide = sh.kind === 'fun' && c.show <= 0, cell = n > 2 ? 72 : 82, w = Math.max(130, n * cell + 24), h = 132, tip = SEAT_X[i], y = SEAT_Y - 408 + bob(3, 3, i), p = clamp(c.pat / c.max, 0, 1), m = 14, L = toWorld(0, 0)[0] + m + w / 2, R = toWorld(W, 0)[0] - m - w / 2, x = L < R ? clamp(tip, L, R) : tip; // bong bóng luôn nằm trọn trong màn hình
+  cx.fillStyle = '#fff'; cx.strokeStyle = c.vip ? '#F2A32B' : p < .3 ? '#E2574C' : '#CFDDE4'; cx.lineWidth = 6; cx.beginPath(); cx.moveTo(tip - 15, y + h / 2 - 3); cx.lineTo(tip, y + h / 2 + 22); cx.lineTo(tip + 15, y + h / 2 - 3); cx.fill(); cx.stroke(); rr(x - w / 2, y - h / 2, w, h, 30); cx.fill(); cx.stroke(); cx.fillRect(tip - 13, y + h / 2 - 8, 26, 6);
+  c.want.forEach((q, j) => {
+    const X = x + (j - (n - 1) / 2) * cell, Y = y - 14, [t, paper] = q.k.split(':'); cx.globalAlpha = q.done ? .3 : 1;
+    if (hide && !q.done) { cx.fillStyle = '#E4ECF0'; rr(X - 33, Y - 33, 66, 66, 18); cx.fill(); cx.fillStyle = '#5C7480'; cx.font = '800 46px "Baloo 2"'; cx.textAlign = 'center'; cx.textBaseline = 'middle'; cx.fillText('?', X, Y + 4); }
+    else { if (paper) { cx.fillStyle = COL[paper]; rr(X - 34, Y - 37, 68, 74, 19); cx.fill(); } emoji(t, X, Y, paper ? 50 : 62); }
+    cx.globalAlpha = 1; if (q.done) { cx.strokeStyle = '#17875F'; cx.lineWidth = 11; cx.lineCap = cx.lineJoin = 'round'; cx.beginPath(); cx.moveTo(X - 17, Y); cx.lineTo(X - 4, Y + 14); cx.lineTo(X + 20, Y - 16); cx.stroke(); }
+  });
+  cx.fillStyle = '#E3E8EA'; rr(x - w / 2 + 16, y + h / 2 - 27, w - 32, 13, 7); cx.fill(); cx.fillStyle = p > .55 ? '#2FAE7E' : p > .3 ? '#F0A51E' : '#E2574C'; rr(x - w / 2 + 16, y + h / 2 - 27, Math.max(13, (w - 32) * p), 13, 7); cx.fill();
+}
+/** Số xu bay lên trên đầu khách vừa được phục vụ. */
+export const popSeat = (i, text, kind = 'coin') => S.fx.push({ x: SEAT_X[i] + 40, y: SEAT_Y - 290 + 36 * S.fx.filter(e => e.i === i && e.t < .7).length, text, kind, i, t: 0 });
 
 /** Ảnh chân dung nhân viên tiệm, vẽ bằng chính bộ khớp. */
 const faces = {};
 export function portrait(id, i) {
-  const key = id + i; if (faces[key]) return faces[key]; const c = document.createElement('canvas'), a = D.ROOMS[id].crew[i]; c.width = c.height = 200; const x = c.getContext('2d'); x.fillStyle = '#FFE4DF'; x.fillRect(0, 0, 200, 200);
-  for (const t of [0, 5.2]) { x.fillStyle = '#FFE4DF'; x.fillRect(0, 0, 200, 200); drawCat(x, a, { k: a.cat, x: 92, y: 252, dir: 1, ph: 0, mode: a.act === 'cheer' || a.act === 'jog' ? 'wave' : a.act, t, scale: .84, hat: a.hat, tool: a.tool, apron: D.ROOMS[id].apron }); }
+  const key = id + i; if (faces[key]) return faces[key]; const c = document.createElement('canvas'), a = D.ROOMS[id].crew[i]; c.width = c.height = 200; const x = c.getContext('2d'); x.fillStyle = '#E5F2F9'; x.fillRect(0, 0, 200, 200);
+  for (const t of [0, 5.2]) { x.fillStyle = '#E5F2F9'; x.fillRect(0, 0, 200, 200); drawCat(x, a, { k: a.cat, x: 92, y: 252, dir: 1, ph: 0, mode: a.act === 'cheer' || a.act === 'jog' ? 'wave' : a.act, t, scale: .84, hat: a.hat, tool: a.tool, apron: D.ROOMS[id].apron }); }
   return faces[key] = c.toDataURL('image/webp', .9);
 }
 /** Chân dung một khách quý cho Sổ mèo. */
