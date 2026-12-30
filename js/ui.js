@@ -72,27 +72,28 @@ const AT = ['empty', 'busy', 'build']; // mỗi lời nhắc chỉ vào đúng m
 export function coachDone(i) { if (S.s && S.s.coach === i) { S.s.coach++; hud(true); } }
 /** Lời nhắc chỉ hiện khi việc đó làm được ngay. */
 const coachNow = (s, f) => s.floor === 0 && f.state === 'open' && ((s.coach === 0 && f.units.includes(null) && s.money >= Math.min(...Object.values(D.SHOP).filter(d => !f.units.some(u => u?.id === d.id)).map(d => M.shopCost(0, d.id)))) || (s.coach === 1 && f.units.some(u => u && u.lost > 2 && u.crew < 3 && s.money >= M.crewCost(u, 0) * 1.5)) || (s.coach === 2 && s.floors[1].state === 'none' && !M.floorLock(1) && s.money >= D.FLOORS[1].cost));
-const METER = [['happy', '😺', 'Khách vui'], ['q', '📦', 'Chất lượng hàng'], ['mood', '👷', 'Nhân viên']];
+const METER = [['happy', '😺', 'Khách vui'], ['q', '📦', 'Chất lượng hàng', 'Chất lượng'], ['mood', '👷', 'Nhân viên']];
 const tone = v => v < 30 ? 'r' : v < 48 ? '' : 'g';
 let flashed = {}; // chỉ số vừa đổi vì lựa chọn: hiện mũi tên trong vài giây
-const meters = s => `<span class="mets">${METER.map(([k, i, n]) => { const f = flashed[k]; return `<span class="met" role="img" aria-label="${n} ${Math.round(s[k])} trên 100"><i>${i}</i>${bar(s[k], tone(s[k]))}${f ? `<em class="${f > 0 ? 'up' : 'dn'}">${f > 0 ? '▲' : '▼'}</em>` : ''}</span>`; }).join('')}</span>`;
+const meters = s => METER.map(([k, , n, short]) => { const f = flashed[k], v = Math.round(s[k]); return `<span class="met ${tone(v)}"><span class="ml">${short || n}<b class="${f ? f > 0 ? 'up' : 'dn' : ''}">${f ? f > 0 ? '▲' : '▼' : ''}${v}</b></span>${bar(v, tone(v))}</span>`; }).join('');
 function hud(force) {
   const s = S.s, el = $('#hud'); if (!s || el.hidden || (down && !force)) return;
   if (S.room) { W.point(null); return roomHud(s, el); }
   const f = s.floors[s.floor], coach = coachNow(s, f), at = coach && AT[s.coach]; W.point(coach && !view ? at : null);
   const tab = (a, i, t, n = '') => `<button data-a="${a}" class="${view === a || (a === 'build' && view === 'floors') ? 'on' : ''} ${at === a ? 'hint' : ''}"><img src="${pic(i)}" alt="">${n}<span class="tag">${t}</span></button>`;
-  const h = `<div class="top"><button class="me" data-a="settings" aria-label="Cài đặt"><i style="background-image:url(${pic('mgr' + s.mgr)})"></i>${COG}</button>
-  <div class="pill">${C}${fmt(s.money)}</div><button class="speed" data-a="speed" aria-label="Tốc độ gấp ${s.speed}, chạm để đổi">${'<i></i>'.repeat(s.speed)}<b>×${s.speed}</b></button></div>
-  ${bookCard(s)}
+  const h = `${topCard(s)}
   ${coach ? `<div class="coach"><span>${COACH[s.coach]}</span><button data-a="coach">Bỏ qua</button></div>` : ''}
   ${f.state === 'none' ? lot(s.floor) : f.state === 'build' ? progress(s.floor, f) : ''}
   <nav class="menu">${tab('build', 'i_build', 'Xây tầng')}${tab('shops', 'i_shop', 'Cửa hàng')}${tab('book', 'cat0', 'Sổ mèo')}${tab('lift', 'i_lift', 'Thang máy', `<em>${T(s.floor)}</em>`)}</nav>`;
   if (h !== lastHud) { lastHud = h; el.innerHTML = h; }
 }
-/** Thẻ sổ thu chi trên đầu: ngày mấy, tối nay phải trả bao nhiêu, và ba chỉ số của trung tâm. */
-function bookCard(s) {
+/** Thẻ trên đầu gom mọi thứ cần theo dõi: tiền và khoản phải trả tối nay, ngày và tốc độ, rồi ba chỉ số có tên. Chạm vào tiền hoặc chỉ số thì mở sổ thu chi. */
+function topCard(s) {
   const b = M.bills(), bad = s.money < b.total, p = Math.round(s.clock / D.DAY * 50) * 2;
-  return `<button class="goal cash" data-a="cash" aria-label="Sổ thu chi"><span class="day" style="--p:${p}%"><small>Ngày</small><b>${s.day}</b></span><span class="m"><span class="l1 ${bad ? 'neg' : ''}">Tối nay trả <b>${fmt(b.total)}</b>${b.taxNow ? ' <small>có thuế</small>' : ''}</span>${meters(s)}</span></button>`;
+  return `<section class="hudcard"><div class="r1"><button class="me" data-a="settings" aria-label="Cài đặt"><i style="background-image:url(${pic('mgr' + s.mgr)})"></i>${COG}</button>
+  <button class="cashb" data-a="cash" aria-label="Sổ thu chi"><span class="mny">${C}${fmt(s.money)}</span><small class="${bad ? 'neg' : ''}">Tối nay trả ${fmt(b.total)}</small></button>
+  <span class="time"><b>Ngày ${s.day}</b>${bar(p)}</span><button class="speed" data-a="speed" aria-label="Tốc độ gấp ${s.speed}, chạm để đổi"><i></i>×${s.speed}</button></div>
+  <button class="r2" data-a="cash" aria-label="Ba chỉ số, chạm để xem sổ">${meters(s)}</button></section>`;
 }
 function lot(i) { const w = M.floorLock(i); return `<div class="card"><h2>Tầng ${i + 1} đang bỏ trống</h2>${w ? `<p class="mut">${w}</p>${btn('build', 'Xem cần gì')}` : btn('buildAt', `Xây tầng ${i + 1}`, '', `data-i="${i}"`)}</div>`; }
 function progress(i, f) { const p = 100 * (1 - f.left / f.total); return `<div class="card"><h2>Đang xây tầng ${i + 1}</h2>${bar(p)}<div class="line mut"><span>${Math.round(p)}% hoàn thành</span><span>${left(f.left)}</span></div></div>`; }
@@ -214,7 +215,7 @@ const VIEWS = {
     return sheet('Cài đặt', `${sw('sound', 'Âm thanh', 'Nhạc bạn đang nghe vẫn phát tiếp')}${sw('calm', 'Giảm chuyển động', 'Bớt trượt, lắc và nhún trên màn hình')}
     <div class="row wrap"><span class="m"><b>Cỡ chữ</b></span><div class="tabs">${TEXT.map(([v, t]) => `<button class="${(s.text || 0) === v ? 'on' : ''}" data-a="text" data-v="${v}" aria-pressed="${(s.text || 0) === v}">${t}</button>`).join('')}</div></div>
     <button class="row" data-a="help"><span class="m"><b>Cách chơi</b><small>Xem lại các thao tác và mục tiêu</small></span><span class="n" aria-hidden="true">›</span></button>
-    <div class="row"><span class="m"><b>Thêm vào màn hình chính</b><small>Trong Safari, bấm Chia sẻ rồi chọn “Thêm vào MH chính”.</small></span></div>${btn('ask', 'Chơi lại từ đầu', 'w d')}<p class="c mut">Chi nhánh ${s.branch} · ${M.city()}. Bản thử 1.1. Game tự lưu trên máy này.</p>`) + (arg.sure ? ask('Xoá toàn bộ tiến trình?', `Bạn sẽ mất ${esc(s.name)} với ${M.shopCount()} tiệm. Không lấy lại được.`, 'Xoá', 'wipe') : '');
+    <div class="row"><span class="m"><b>Thêm vào màn hình chính</b><small>Trong Safari, bấm Chia sẻ rồi chọn “Thêm vào MH chính”.</small></span></div>${btn('ask', 'Chơi lại từ đầu', 'w d')}<p class="c mut">Chi nhánh ${s.branch} · ${M.city()}. Bản thử 1.1.1. Game tự lưu trên máy này.</p>`) + (arg.sure ? ask('Xoá toàn bộ tiến trình?', `Bạn sẽ mất ${esc(s.name)} với ${M.shopCount()} tiệm. Không lấy lại được.`, 'Xoá', 'wipe') : '');
   },
   help() {
     const l = [['i_mall', 'Trung tâm tự chạy', 'Khách tự vào mua, tiền tự về ví. Bạn mở thêm tiệm, tuyển người và xây tầng.'], ['i_task', 'Ra quyết định', 'Thỉnh thoảng có tình huống với 3 hoặc 4 lựa chọn. Tác dụng lâu dài sẽ nhạt dần theo ngày.'], ['i_report', 'Giữ dòng tiền', `Mỗi tối trả lương và tiền nhập hàng, ${D.TAX_EVERY} ngày đóng thuế một lần. Chạm thẻ Ngày để xem sổ thu chi.`], ['cat7', 'Chọn hướng đi', Object.values(DIR).map(d => d.name).join(', ') + '. Đi đủ sâu một hướng thì sảnh đổi diện mạo và có lợi thế riêng.'], ['i_build', 'Xây tiếp', `Đủ ${D.SHOPS_NEXT} tiệm ở một tầng thì xây tầng trên. Đủ 5 tầng và ${D.SHOPS_BRANCH} tiệm thì mở chi nhánh ở thành phố khác.`], ['i_lift', 'Đi lại', 'Kéo để đi quanh tầng, chụm hai ngón hoặc chạm đúp để phóng. Nút ×1 ở trên để tua nhanh.']];

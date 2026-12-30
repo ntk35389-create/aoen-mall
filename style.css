@@ -147,9 +147,13 @@ label.row{cursor:pointer}
 .ready .btn{white-space:nowrap;padding-left:10px;padding-right:10px}
 .row.off small{color:#56616A}
 /* thanh trên: tiền, tốc độ, thẻ sổ thu chi */
-.speed{margin-left:auto;height:44px;min-width:58px;padding:0 12px;border-radius:22px;background:linear-gradient(#FFFDF8,#F4F0E4);border:2.5px solid #DCD5C0;box-shadow:var(--drop);display:flex;align-items:center;justify-content:center;gap:1px;font:800 16px "Baloo 2"}.speed i{border:6px solid transparent;border-left:9px solid #2B7BA6;border-right:0}.speed b{margin-left:5px}
-.goal.cash{min-height:62px;padding:4px 12px 5px 5px;gap:9px;max-width:330px}.day{--p:0%;width:50px;height:50px;flex:none;border-radius:50%;display:grid;place-content:center;text-align:center;line-height:1;background:radial-gradient(closest-side,#fff 80%,transparent 82%),conic-gradient(#F2A32B var(--p),#DDE4E6 0)}.goal .day small{font:800 11px "Baloo 2"}.goal .day b{font:800 19px/1 "Baloo 2"}
-.l1{display:block;font:800 14.5px/1.2 "Baloo 2";white-space:nowrap}.goal .l1 small{display:inline;font-size:12px;color:#A85B00}.mets{display:flex;gap:9px;margin-top:3px}.met{flex:1;display:flex;align-items:center;gap:3px;position:relative}.met i{font:15px/1 "Apple Color Emoji","Noto Color Emoji",sans-serif}.met .bar{flex:1;height:8px}.met .bar i{display:block}.met em{position:absolute;right:-3px;top:-13px;font:800 14px/1 Nunito;animation:hop .4s infinite alternate}
+.hudcard{position:absolute;top:var(--st);left:10px;right:10px;max-width:440px;background:linear-gradient(#FFFDF8,#F6F2E7);border:2.5px solid #DCD5C0;border-radius:24px;box-shadow:var(--drop);padding:7px 9px 3px}
+.r1{display:flex;align-items:center;gap:9px}.hudcard .me{width:50px;height:50px;padding:0;margin:0;background:none;flex:none}.hudcard .me svg{right:-5px;bottom:-4px;width:22px;height:22px}
+.cashb{flex:1;min-width:0;min-height:48px;text-align:left;display:flex;flex-direction:column;justify-content:center}.mny{display:flex;align-items:center;gap:5px;font:800 21px/1.1 "Baloo 2"}.mny .coin{width:22px;height:22px}.cashb small{max-width:100%;overflow:hidden;text-overflow:ellipsis;font:800 13px/1.2 Nunito;color:#56616A;white-space:nowrap}.cashb small.neg{color:#C22F45}
+.time{flex:none;width:60px;text-align:center;font:800 14px/1.1 "Baloo 2"}.time b{white-space:nowrap}.time .bar{height:7px;margin-top:4px}
+.speed{flex:none;height:44px;min-width:58px;border-radius:15px;background:linear-gradient(#3C8DBB,#246A95);border:2px solid #1F5D84;color:#fff;box-shadow:0 3px 0 #1B4F70;display:flex;align-items:center;justify-content:center;gap:5px;font:800 17px "Baloo 2"}.speed i{border:6px solid transparent;border-left:9px solid #fff;border-right:0}
+.r2{display:grid;grid-template-columns:repeat(3,1fr);width:100%;min-height:44px;align-items:center;margin-top:5px;border-top:2px solid #E9E3D3}.met{padding:0 9px;text-align:left}.met+.met{border-left:2px solid #E9E3D3}.met:first-child{padding-left:3px}.met:last-child{padding-right:3px}
+.ml{display:flex;justify-content:space-between;gap:4px;font:800 13px/1.2 Nunito;white-space:nowrap}.ml b{font:800 15px/1.05 "Baloo 2"}.met.r .ml b:not(.up){color:#C22F45}.met .bar{height:7px;margin-top:3px}
 .up{color:#0A7557}.dn{color:#C22F45}
 /* tình huống */
 .who{display:flex;align-items:center;gap:12px}.who img{width:84px;height:84px;border-radius:50%;background:#DDEFF7;border:3px solid #fff;box-shadow:var(--drop);flex:none}.who p{font:700 16px/1.35 Nunito}
@@ -162,6 +166,7 @@ label.row{cursor:pointer}
 .dirs{display:grid;grid-template-columns:1fr 1fr;gap:9px}.dirs div:not(.bar){background:#fff;border:2.5px solid var(--line);border-radius:17px;padding:8px 11px}.dirs .on{border-color:var(--c)!important}.dirs b{font:800 15px "Baloo 2"}.dirs .bar{height:8px;margin:4px 0}.dirs .bar i{background:var(--c)}.dirs small{font-size:12.5px;line-height:1.25;display:block}
 .txt{color:#1F6A93;font-weight:800;min-height:44px;margin:-4px 0 -10px;text-decoration:underline}.foot .neg{margin-bottom:8px}.menu em{pointer-events:none}
 @media(max-height:520px) and (orientation:landscape){.ready{left:auto;width:340px}}
-#banner{top:calc(var(--st) + 118px)}#toast{top:calc(var(--st) + 200px)}
+#banner{top:calc(var(--st) + 122px)}#toast{top:calc(var(--st) + 200px)}
 body:has(#panel .sheet) #toast{top:auto;bottom:calc(var(--sb,0px) + 92px)}
 @media(max-height:700px){.who img{width:62px;height:62px}.opt{padding:8px 12px 9px}.fx{margin-top:5px}}
+@media(max-width:372px){.time{width:54px}.time b{font-size:13px}.cashb small{font-size:12px;letter-spacing:-.2px}.r1{gap:6px}.ml{font-size:12px}.met{padding:0 6px}}
