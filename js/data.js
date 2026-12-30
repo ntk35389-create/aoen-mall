@@ -1,4 +1,4 @@
-// Dữ liệu tĩnh của game: kích thước tầng, tiệm, món bán, ca đứng quầy, khách quý.
+// Dữ liệu tĩnh của game: kích thước tầng, tiệm, tiền nong, khách quý.
 export const WORLD = { w: 3800, h: 2960 };
 export const ROOM = { w: 900, h: 1200 };     // bên trong một tiệm
 // Toà nhà nhìn chéo: hai dãy tiệm liền vách toả ra từ góc trong cùng, ở giữa là thang máy kính và màn hình lớn.
@@ -31,7 +31,7 @@ export const CITY = [
   { name: 'Đà Lạt', perk: 'Xứ hoa: Tiệm hoa, Cà phê, Bánh ngọt bán gấp rưỡi', hot: ['flower', 'coffee', 'donut'] },
 ];
 export const CITIES = CITY.map(c => c.name);
-export const START_MONEY = 1500;
+export const START_MONEY = 3000;
 
 const S = (id, name, cost, rate) => ({ id, name, cost, rate });
 // rate: doanh thu ước tính mỗi giờ trong game
@@ -42,10 +42,10 @@ export const THEMES = {
   food: { name: 'Ẩm thực', perk: 'Đông khách hơn 10%', shops: [
     S('tea', 'Trà sữa', 8500, 420), S('icecream', 'Kem tươi', 7000, 390), S('noodle', 'Mì cay', 12000, 560),
     S('juice', 'Nước ép', 14000, 610), S('pizza', 'Pizza', 18000, 720), S('sushi', 'Sushi', 24000, 880)] },
-  fashion: { name: 'Thời trang', perk: 'Đơn hàng giá trị cao', shops: [
+  fashion: { name: 'Thời trang', perk: 'Món nào cũng đắt tiền', shops: [
     S('hat', 'Tiệm mũ', 9000, 440), S('sneaker', 'Giày thể thao', 13000, 580), S('book', 'Nhà sách', 11000, 520),
     S('lipstick', 'Mỹ phẩm', 17000, 690), S('dress', 'Váy đầm', 22000, 830), S('camera', 'Máy ảnh', 30000, 1020)] },
-  fun: { name: 'Giải trí', perk: 'Khách vui, dễ mua thêm', shops: [
+  fun: { name: 'Giải trí', perk: 'Khách hay ghé thêm tiệm khác', shops: [
     S('claw', 'Gắp thú', 10000, 470), S('arcade', 'Game thùng', 15000, 630), S('guitar', 'Nhạc cụ', 18000, 700),
     S('mic', 'Karaoke', 23000, 850), S('bowling', 'Bowling', 29000, 990), S('cinema', 'Rạp phim', 40000, 1280)] },
 };
@@ -54,15 +54,15 @@ for (const [t, th] of Object.entries(THEMES)) for (const s of th.shops) SHOP[s.i
 
 export const FLOORS = [
   { cost: 0, time: 0 },
-  { cost: 24000, time: 20 },
-  { cost: 45000, time: 30 },
-  { cost: 90000, time: 45 },
-  { cost: 160000, time: 60 },
+  { cost: 16000, time: 20 },
+  { cost: 48000, time: 30 },
+  { cost: 115000, time: 45 },
+  { cost: 240000, time: 60 },
 ];
-// Mỗi ca thắng được một sao, mỗi tiệm tối đa 3 sao. Đủ sao ở tầng dưới thì xây tầng trên, đủ sao cả mall thì mở chi nhánh.
-export const SHOP_STARS = 3, STARS_NEXT = 10, STARS_BRANCH = 60;
+// Mở đủ tiệm ở tầng dưới thì xây được tầng trên; đủ 5 tầng và đủ tiệm thì mở chi nhánh.
+export const SHOPS_NEXT = 6, SHOPS_BRANCH = 36;
 // tầng càng cao mọi thứ càng đắt, vì tầng cao kiếm được nhiều hơn
-export const FLOOR_MULT = [1, 1.8, 3, 4.5, 6.5];
+export const FLOOR_MULT = [.65, 1.5, 2.7, 4.2, 6.2], FLOOR_PRICE = [1, 1.35, 1.8, 2.3, 2.9];
 
 // ---------- cặp tiệm hợp nhau: đặt sát nhau cùng một dãy thì cả hai bán đắt hơn ----------
 export const PAIR_BONUS = .3;
@@ -70,7 +70,7 @@ export const PAIRS = [['apple', 'flower'], ['donut', 'coffee'], ['fish', 'sushi'
   ['flower', 'dress'], ['pizza', 'arcade'], ['icecream', 'cinema'], ['hat', 'sneaker'], ['sneaker', 'bowling'], ['lipstick', 'dress'], ['camera', 'lipstick'], ['guitar', 'mic']];
 export const likes = id => PAIRS.filter(p => p.includes(id)).map(p => p[0] === id ? p[1] : p[0]);
 
-// ---------- khách quý: ghé quầy trong lúc bạn đứng ca, phục vụ xong thì có tên trong Sổ mèo ----------
+// ---------- khách quý: cuối ngày tự ghé nếu có đúng tiệm họ thích, rồi có tên trong Sổ mèo ----------
 // need: tiệm phải có trên tầng; hai tiệm thì phải đứng sát nhau. city: chỉ ghé ở thành phố đó.
 const G = (id, name, cat, hat, need, city) => ({ id, name, cat, hat, need, city });
 export const GUESTS = [
@@ -87,38 +87,20 @@ export const GUESTS = [
 export const GUEST_HEARTS = 3, BOOK_NEW = .02, BOOK_HEART = .01;
 
 export const UPGRADES = [
-  { id: 'machine', name: 'Thêm giờ', desc: 'Mỗi ca dài thêm 3 giây', cost: 2100, icon: 'i_build' },
-  { id: 'seats', name: 'Ghế êm', desc: 'Khách chờ lâu hơn 10%', cost: 1400, icon: 'i_shop' },
-  { id: 'decor', name: 'Trang trí', desc: 'Bán đắt hơn 10%', cost: 1900, icon: 'i_gift' },
+  { id: 'machine', name: 'Quầy nhanh', desc: 'Bán nhanh hơn 8%', cost: 2100, icon: 'i_build' },
+  { id: 'seats', name: 'Ghế êm', desc: 'Khách vui hơn khi ghé tiệm', cost: 1400, icon: 'i_shop' },
+  { id: 'decor', name: 'Trang trí', desc: 'Bán đắt hơn 8%', cost: 1900, icon: 'i_gift' },
 ];
 export const UP_MAX = 5;
 
-// ---------- ca đứng quầy ----------
-// Mỗi nhóm tiệm một kiểu chơi. pay: kiểu nào mất nhiều thao tác hơn thì mỗi món trả nhiều hơn.
-export const KINDS = {
-  market: { name: 'Nhanh tay', pay: .35, how: 'Khách gọi món nào, chạm đúng món đó.' },
-  food: { name: 'Vào bếp', pay: .75, how: 'Chạm món để nấu. Chín rồi thì chạm nồi để bưng ra, để lâu là cháy!' },
-  fashion: { name: 'Gói quà', pay: .68, how: 'Chọn món, rồi chọn đúng màu giấy khách muốn.' },
-  fun: { name: 'Nhớ món', pay: .38, how: 'Khách chỉ nói một lần. Nhớ rồi chạm đúng món. Quên thì chạm vào khách.' },
-};
-// món của từng tiệm, mở dần theo ca
-const E = t => t.split(' ');
-export const ITEMS = {
-  apple: E('🍎 🍌 🍇 🍉 🍊'), donut: E('🍩 🍪 🧁 🍰 🥐'), coffee: E('☕ 🥛 🍵 🥧 🍫'), flower: E('🌹 🌻 🌷 🌵 🍀'), fish: E('🐟 🦐 🦀 🐙 🐚'), toy: E('🧸 🚗 🎈 🤖 ⚽'),
-  tea: E('🍹 🍮 🍡 🥤'), icecream: E('🍦 🍧 🍨 🍓'), noodle: E('🍜 🍲 🥟 🍤'), juice: E('🍊 🍍 🍉 🍓'), pizza: E('🍕 🍟 🍗 🥗'), sushi: E('🍣 🍤 🍙 🍱'),
-  hat: E('🎩 🧢 👒 🎓'), sneaker: E('👟 👢 👞 🧦'), book: E('📖 📓 🌍 📐'), lipstick: E('💄 💅 🧴 🧼'), dress: E('👗 👚 👖 🧥'), camera: E('📷 📹 🔦 🔋'),
-  claw: E('🧸 🐼 🦊 🐸 🐰'), arcade: E('🎮 👾 🎲 🎯 🃏'), guitar: E('🎸 🎹 🎻 🥁 🎺'), mic: E('🎤 🎧 🥤 🍿 🎵'), bowling: E('🎳 🏆 🥤 👟 🍟'), cinema: E('🍿 🎬 🥤 🌭 🎫'),
-};
-export const PAPERS = [['red', '#E2574C', 'Đỏ'], ['blue', '#3B8FE0', 'Xanh dương'], ['yellow', '#F3BC2E', 'Vàng'], ['green', '#3FA868', 'Xanh lá']];
-// Ba ca lấy sao rồi tới ca đông khách, chơi bao nhiêu lần cũng được. size: khách gọi từ mấy đến mấy món; pat: giây khách chờ.
-// goal: số khách phải phục vụ, theo từng kiểu chơi.
-export const LEVELS = [
-  { name: 'Ca 1', time: 40, items: 3, papers: 2, size: [1, 1], pat: 13, goal: { market: 18, food: 10, fashion: 12, fun: 15 } },
-  { name: 'Ca 2', time: 45, items: 4, papers: 3, size: [1, 2], pat: 14, goal: { market: 20, food: 10, fashion: 12, fun: 17 } },
-  { name: 'Ca 3', time: 50, items: 5, papers: 4, size: [1, 3], pat: 15, goal: { market: 19, food: 9, fashion: 11, fun: 16 } },
-  { name: 'Ca đông khách', time: 60, items: 5, papers: 4, size: [2, 3], pat: 14, goal: { market: 18, food: 8, fashion: 10, fun: 15 } },
-];
-export const COOK = 1.8, BURN = 6, GOLD_TIME = 10; // giây: nấu chín, để tới cháy, giờ vàng cuối ca
+// ---------- dòng tiền ----------
+// Một ngày dài DAY giây. Tiền bán hàng vào ngay; cuối ngày trả lương, tiền nhập hàng và nợ tới hạn; cứ TAX_EVERY ngày thì đóng thuế trên phần lãi.
+export const DAY = 60, TAX_EVERY = 5, TAX = .12;
+export const SERVE = 7;        // giây để một người bán xong một món
+export const GOODS = .32;      // tiền nhập hàng so với giá bán gốc
+export const WAGE = 1.15;       // lương một người mỗi ngày, tính bằng số món bán được
+export const LOAN = { days: 5, rate: 1.2 }, RESCUE = { days: 4, rate: 1.25 }; // vay chủ động và vay lúc kẹt
+export const ASK_AGAIN = 12;   // số ngày trước khi một tình huống được hỏi lại
 
 // Đồ trang trí trên sàn. y là chân đế; flip: lật ngang. on: 0 chỉ có ở tầng trệt (đài phun nước), 1 chỉ có ở tầng trên (giếng trời).
 const both = (k, x, y, w, o = {}) => [{ k, ...at(x, y), w, ...o }, { k, ...at(-x, y), w, ...o, flip: !o.flip }];
@@ -179,7 +161,7 @@ export const ROOMS = {
   cinema: R('#B7263A', 1, 0, ['Quản lý rạp', 4, 'usher', '', 'serve'], ['Người bán bắp rang', 1, 'usher', 'g:popcorn', 'show'], ['Người soát vé', 7, 'usher', '', 'wave']),
 };
 export const MATCH = 1.1; // tiệm hợp chủ đề của tầng bán giá cao hơn 10%
-export const CREW_PERK = ['Đứng quầy cùng bạn', 'Trong ca, cứ 9 giây tự đưa một món', 'Trong ca, cứ 5 giây tự đưa một món'];
+export const CREW_SPEED = .5; // mỗi người thêm giúp tiệm bán nhanh hơn chừng này
 /** Vị trí đồ đạc trong phòng; các tiệm có quầy bên phải thì lật ngang. */
 export function room(id) {
   const { flip, cafe } = ROOMS[id], X = x => flip ? 900 - x : x;

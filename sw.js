@@ -1,5 +1,5 @@
 // Chơi được khi mất mạng: hình và font lấy từ bộ nhớ, còn mã nguồn thì ưu tiên bản mới trên mạng.
-const CACHE = 'meo-mall-11';
+const CACHE = 'meo-mall-12';
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(k => Promise.all(k.filter(x => x.startsWith('meo-mall-') && x !== CACHE).map(x => caches.delete(x)))).then(() => self.clients.claim())));
 self.addEventListener('fetch', e => {

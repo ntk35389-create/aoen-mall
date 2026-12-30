@@ -1,6 +1,6 @@
 // Mô phỏng trung tâm thương mại. Không đụng tới giao diện, nên chạy được cả trong Node để kiểm thử.
 import * as D from './data.js';
-import * as H from './shift.js';
+import { CARDS, DIR_AT } from './choices.js';
 
 export const KEY = 'meo-mall-save-1';
 const rnd = (a, b) => a + Math.random() * (b - a);
@@ -8,31 +8,36 @@ const pick = a => a[Math.floor(Math.random() * a.length)];
 export const fmt = n => String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
 export const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
-// room: tiệm đang xem bên trong ({ unit, crew }); shift: ca đang đứng quầy. Cả hai không lưu lại.
-export const S = { s: null, crowd: [], fx: [], shift: null, room: null, cam: null, listeners: [] };
+// room: tiệm đang xem bên trong ({ unit, crew }), không lưu lại. say: cả sảnh đang vui hay buồn vì lựa chọn vừa rồi.
+export const S = { s: null, crowd: [], fx: [], say: null, room: null, cam: null, listeners: [] };
 export const on = fn => S.listeners.push(fn);
 const emit = (type, data) => S.listeners.forEach(f => f(type, data));
 
 const newFloor = () => ({ state: 'none', theme: null, units: Array(D.UNITS).fill(null), left: 0, total: 0 });
-const newShop = id => ({ id, up: { machine: 0, seats: 0, decor: 0 }, crew: 1, stars: 0, best: 0, today: 0, served: 0 });
+const newShop = id => ({ id, up: { machine: 0, seats: 0, decor: 0 }, crew: 1, today: 0, last: 0, served: 0 });
 
 export function newGame(mgr = 0, name = 'AOEN Mall') {
   const floors = D.FLOORS.map(newFloor);
   floors[0].state = 'open'; floors[0].theme = 'market';
   floors[0].units[0] = newShop('apple'); floors[0].units[1] = newShop('donut');
   S.s = {
-    v: 1, rules: 3, mgr, name, branch: 1, cityId: 0, book: {}, gift: { day: today(), streak: 0 }, money: D.START_MONEY, floor: 0,
-    floors, rush: null, rushIn: 0, stats: { shifts: 0, served: 0, earned: 0 }, rate: 0, sound: true, coach: 0, saved: Date.now(),
+    v: 1, rules: 4, mgr, name, branch: 1, cityId: 0, book: {}, gift: { day: today(), streak: 0 }, money: D.START_MONEY, floor: 0,
+    floors, stats: { served: 0, earned: 0 }, sound: true, coach: 0, saved: Date.now(), ...newBooks(),
   };
-  S.shift = null; resetCrowd();
+  S.say = null; resetCrowd();
   return S.s;
 }
-/** Bản lưu của lối chơi cũ: giữ tiền, tầng, tiệm và Sổ mèo; những thứ đã bỏ (nhân viên cả tầng, nâng két, tiền trong két) thì hoàn lại xu. */
+/** Sổ sách và chính sách của một trung tâm mới. pol: tỉ lệ lâu dài; temp: tác dụng có hạn; hist: lãi lỗ các ngày qua. */
+function newBooks() {
+  return { day: 1, clock: 0, speed: 1, q: 50, happy: 55, mood: 60, base: 0, pol: { p: 1, t: 1, s: 1, g: 1 }, temp: [], loans: [], dir: { lux: 0, pop: 0, fam: 0, eco: 0 },
+    today: { sold: 0, goods: 0, count: 0, lost: 0 }, profit: 0, hist: [], asked: {}, later: [], ask: null, askIn: 24, chosen: 0 };
+}
+/** Bản lưu của các lối chơi cũ: giữ tiền, tầng, tiệm, người và Sổ mèo; những thứ đã bỏ thì hoàn lại xu. Sổ sách bắt đầu từ ngày 1. */
 function migrate(d) {
-  if (d.rules === 3) return d;
-  d.money += (d.staff || []).reduce((n, p) => n + 6000 * ((p.floor || 0) + 1), 0);
-  for (const f of d.floors) for (const u of f.units) if (u) { d.money += (u.cash || 0) + 2500 * (u.up.till || 0); u.up = { machine: u.up.machine || 0, seats: u.up.seats || 0, decor: u.up.decor || 0 }; u.stars = 0; u.best = 0; delete u.cash; delete u.auto; }
-  const keep = { v: 1, rules: 3, rush: null, rushIn: 0, coach: 0, rate: 0, stats: { shifts: 0, served: d.stats?.served || 0, earned: 0 }, branch: d.branch || 1 };
+  if (d.rules === 4) return d;
+  if (d.rules !== 3) d.money += (d.staff || []).reduce((n, p) => n + 6000 * ((p.floor || 0) + 1), 0);
+  for (const f of d.floors) f.units = f.units.map(u => { if (!u) return null; d.money += (u.cash || 0) + 2500 * (u.up.till || 0); const n = newShop(u.id); for (const k in n.up) n.up[k] = u.up[k] || 0; n.crew = u.crew || 1; n.served = u.served || 0; return n; });
+  const keep = { v: 1, rules: 4, coach: 0, stats: { served: d.stats?.served || 0, earned: 0 }, branch: d.branch || 1, ...newBooks() };
   for (const k of ['mgr', 'name', 'cityId', 'book', 'gift', 'money', 'floor', 'floors', 'sound', 'calm', 'text', 'saved']) if (d[k] !== undefined) keep[k] = d[k];
   return keep;
 }
@@ -53,12 +58,14 @@ export function load() {
 }
 export const wipe = () => { try { localStorage.removeItem(KEY); } catch { /* bỏ qua */ } S.s = null; };
 
-/** Tiền các tiệm tự bán được lúc không mở game: một nửa tốc độ gần nhất, tối đa 4 giờ. */
+/** Lãi mỗi ngày gần đây, tính trung bình 5 ngày. */
+export const netDay = () => { const h = S.s.hist.slice(-5); return h.length ? h.reduce((a, b) => a + b, 0) / h.length : 0; };
+/** Lúc không mở game trung tâm vẫn bán nhưng chậm hơn nhiều, tối đa 4 giờ. Không có quyết định hay hoá đơn nào khi bạn vắng mặt. */
 export function offline(now = Date.now()) {
   const s = S.s, sec = clamp((now - s.saved) / 1000, 0, 4 * 3600);
   advanceBuild(sec);
   if (sec < 60) return 0;
-  const got = Math.round(s.rate * sec * 0.5 / 10) * 10;
+  const got = Math.max(0, Math.round(netDay() / D.DAY * sec * .05 / 10) * 10);
   s.money += got; return got;
 }
 
@@ -76,24 +83,55 @@ export const pairBonus = () => D.PAIR_BONUS * (D.CITY[S.s.cityId].pair || 1);
 export const bookCount = () => Object.keys(S.s.book).length;
 /** Mèo trong sổ làm cả mall bán đắt hơn, giữ nguyên khi mở chi nhánh. */
 export const bookBonus = () => 1 + Object.values(S.s.book).reduce((n, h) => n + D.BOOK_NEW + D.BOOK_HEART * (h - 1), 0);
-export const price = (u, fl) => Math.round(D.SHOP[u.id].rate / 2.65 * (1 + .1 * u.up.decor) * (S.s.floors[fl].theme === D.SHOP[u.id].theme ? D.MATCH : 1)
-  * (1 + pairBonus() * partners(fl, S.s.floors[fl].units.indexOf(u)).length) * (D.CITY[S.s.cityId].hot?.includes(u.id) ? 1.5 : 1) * bookBonus() * branchBonus());
-/** Phần tiệm tự bán khi bạn không đứng quầy: ít thôi, tiệm càng nhiều sao bán càng khá. */
-export const idleShare = u => .04 + .05 * u.stars;
-export const serveTime = 3.2, queueMax = 3;
+/** Hướng đang dẫn đầu và cấp của nó: { id, lvl }, chưa rõ hướng thì lvl là 0. */
+export function lead() { const [id, n] = Object.entries(S.s.dir).sort((a, b) => b[1] - a[1])[0]; return { id, n, lvl: DIR_AT.filter(v => n >= v).length }; }
+const dirBonus = (id, k) => { const l = lead(); return l.id === id ? l.lvl * k : 0; };
+/** Tỉ lệ đang áp dụng, gồm phần lâu dài và phần có hạn. k: p giá, t khách, s tiền hàng, g lương. */
+export const rate = k => clamp(S.s.pol[k] * S.s.temp.reduce((n, e) => n * (1 + (e.e[k] || 0)), 1), .4, 2.4);
+/** Giá gốc của một món, chưa tính chính sách. */
+export const basePrice = (u, fl) => D.SHOP[u.id].rate / 1.55 * D.FLOOR_PRICE[fl] * branchBonus();
+export const price = (u, fl) => Math.round(basePrice(u, fl) * (1 + .08 * u.up.decor) * (S.s.floors[fl].theme === D.SHOP[u.id].theme ? D.MATCH : 1)
+  * (1 + pairBonus() * partners(fl, S.s.floors[fl].units.indexOf(u)).length) * (D.CITY[S.s.cityId].hot?.includes(u.id) ? 1.5 : 1) * bookBonus() * (.7 + S.s.q / 166) * rate('p') * (1 + dirBonus('lux', .04) + dirBonus('fam', .05)));
+/** Tiền nhập lại một món vừa bán. */
+export const goods = (u, fl) => basePrice(u, fl) * D.GOODS * (.55 + S.s.q / 111) * rate('s') * (1 - dirBonus('eco', .12));
+const round10 = n => Math.round(n / 10) * 10;
+export const wage = (u, fl) => round10(basePrice(u, fl) * D.WAGE * rate('g'));
+/** Mất mấy giây để bán xong một món. */
+export const serveTime = u => D.SERVE / (1 + D.CREW_SPEED * (u.crew - 1)) / (1 + .08 * u.up.machine) / (.6 + S.s.mood / 125) / (1 + dirBonus('pop', .17));
+/** Đông hay vắng so với bình thường. */
+export const traffic = () => (.2 + S.s.happy / 62) * rate('t') * (1 + dirBonus('pop', .17));
+export const queueMax = 3;
+const each = f => S.s.floors.forEach((F, fl) => F.units.forEach((u, i) => { if (u) f(u, fl, i); }));
+const sum = f => { let n = 0; each((u, fl, i) => { n += f(u, fl, i); }); return n; };
+export const shopCount = fl => fl === undefined ? sum(() => 1) : S.s.floors[fl].units.filter(Boolean).length;
+export const crewCount = () => sum(u => u.crew);
 const round100 = n => Math.round(n / 100) * 100;
 export const shopCost = (fl, id) => round100(D.SHOP[id].cost * D.FLOOR_MULT[fl]);
 export const upCost = (u, id, fl) => { const b = D.UPGRADES.find(x => x.id === id).cost; return round100(b * (D.SHOP[u.id].cost / 8500 * .5 + .5) * Math.pow(1.6, u.up[id]) * D.FLOOR_MULT[fl]); };
 export const crewCost = (u, fl) => round100(D.SHOP[u.id].cost * (u.crew > 1 ? .4 : .2) * D.FLOOR_MULT[fl]);
 
-// ---------- sao ----------
-export const floorStars = fl => S.s.floors[fl].units.reduce((n, u) => n + (u ? u.stars : 0), 0);
-export const totalStars = () => S.s.floors.reduce((n, f, i) => n + floorStars(i), 0);
-export const branchReady = () => S.s.floors.every(f => f.state === 'open') && totalStars() >= D.STARS_BRANCH;
+// ---------- hoá đơn cuối ngày ----------
+export const taxLeft = () => D.TAX_EVERY - 1 - (S.s.day - 1) % D.TAX_EVERY; // 0: tối nay đóng thuế
+/** Tối nay phải trả những gì. tax: số thuế tạm tính tới lúc này, chỉ cộng vào tổng khi đến kỳ. */
+export function bills() {
+  const s = S.s, wages = sum((u, fl) => u.crew * wage(u, fl)), g = Math.round(s.today.goods), loans = s.loans.filter(l => l.due <= s.day).reduce((n, l) => n + l.n, 0);
+  const tax = Math.max(0, Math.round((s.profit + s.today.sold - g - wages) * D.TAX)), due = taxLeft() === 0;
+  return { goods: g, wages, loans, tax, taxNow: due ? tax : 0, total: g + wages + loans + (due ? tax : 0) };
+}
+/** Ước tính tới tối: đầu ngày dựa vào mức bán bình thường, càng về tối càng dựa vào số đã bán. */
+export function forecast() {
+  const s = S.s, b = bills(), p = clamp(s.clock / D.DAY, 0, 1), last = s.today.sold, more = (dayGross() * (1 - p) + last) * (1 - p), ratio = last > 0 ? s.today.goods / last : D.GOODS;
+  return { ...b, more, end: s.money + more - (b.total + more * ratio) };
+}
+/** Doanh thu một ngày bình thường, dùng để đo các khoản trong tình huống. */
+export const dayGross = () => { const want = 5.6 * traffic(); return Math.max(1200, sum((u, fl) => price(u, fl) * .84 * want / Math.cbrt(1 + (want * serveTime(u) / D.DAY) ** 3))); };
+
+// ---------- xây tiếp ----------
+export const branchReady = () => S.s.floors.every(f => f.state === 'open') && shopCount() >= D.SHOPS_BRANCH;
 /** Vì sao chưa xây được tầng i; chuỗi rỗng nghĩa là xây được. */
 export function floorLock(i) {
   if (!i) return ''; if (S.s.floors[i - 1].state !== 'open') return `Cần xây xong tầng ${i} trước`;
-  return floorStars(i - 1) < D.STARS_NEXT ? `Tầng ${i} cần ${D.STARS_NEXT} sao, đang có ${floorStars(i - 1)}` : '';
+  return shopCount(i - 1) < D.SHOPS_NEXT ? `Tầng ${i} cần ${D.SHOPS_NEXT} tiệm, đang có ${shopCount(i - 1)}` : '';
 }
 
 // ---------- hành động của người chơi ----------
@@ -134,43 +172,107 @@ export function hireCrew(fl, unit) {
   const u = S.s.floors[fl].units[unit]; if (!u) return fail('Chưa có tiệm'); if (u.crew >= 3) return fail('Tiệm đã đủ người');
   if (!pay(crewCost(u, fl))) return poor(crewCost(u, fl)); u.crew++; if (S.room?.unit === unit && fl === S.s.floor) makeCrew(); return ok();
 }
-const s_rush = (fl, i) => S.s.rush?.fl === fl && S.s.rush.unit === i;
+/** Cho một người nghỉ: đỡ lương mỗi ngày nhưng cả nhóm buồn. */
+export function fireCrew(fl, unit) {
+  const u = S.s.floors[fl].units[unit]; if (!u || u.crew < 2) return fail('Tiệm chỉ còn chủ tiệm');
+  u.crew--; bump('mood', -6); if (S.room?.unit === unit && fl === S.s.floor) makeCrew(); return ok();
+}
 /** Đổi chỗ hai ô trên cùng tầng (ô trống cũng được), để ghép các tiệm hợp nhau. Đổi không mất tiền. */
 export function swap(fl, a, b) {
   const units = S.s.floors[fl].units; if (a === b || !(a in units) || !(b in units) || (!units[a] && !units[b])) return fail('Không đổi được');
   [units[a], units[b]] = [units[b], units[a]];
   const w = S.crowd[fl]; w.cats = []; w.q = w.q.map(() => []); w.rs = w.rs.map(() => [null, null, null, null]); w.serve.fill(0); w.seats.fill(null); // khách trong sảnh đi lại từ đầu
-  if (s_rush(fl, a) || s_rush(fl, b)) S.s.rush = null;
   return ok();
 }
-// ---------- đứng ca ----------
-/** Ca tiếp theo của một tiệm: ca 1 đến 3 để lấy sao, đủ 3 sao thì là ca đông khách. */
-export const nextLevel = u => Math.min(u.stars, D.LEVELS.length - 1);
-const easeOf = (u, goal) => Math.min(Math.floor(goal * .4), (u.fails || 0) * (goal > 14 ? 2 : 1)); // thua thì lần sau cần ít khách hơn, bớt nhiều nhất bốn phần mười
-/** Đủ 3 sao thì ca đông khách khó dần: thắng thì lần sau thêm một khách và xu nhiều hơn 10%, thua thì lùi một bậc. */
-const heat = u => u.stars < D.SHOP_STARS ? 0 : u.heat || 0;
-export const shiftInfo = (u, fl) => { const n = nextLevel(u), L = D.LEVELS[n], theme = D.SHOP[u.id].theme, hot = heat(u), full = Math.round(L.goal[theme] * (1 + .07 * fl)); return { ...L, name: hot ? `${L.name} ${hot + 1}` : L.name, bonus: hot * 10, kind: D.KINDS[theme], goal: full - easeOf(u, full) + hot, time: L.time + 3 * u.up.machine, x2: s_rush(fl, S.s.floors[fl].units.indexOf(u)) }; };
-export function startShift(fl, unit) {
-  const u = S.s.floors[fl].units[unit]; if (!u) return fail('Chưa có tiệm');
-  S.shift = H.newShift({ id: u.id, lvl: nextLevel(u), fl, unit, up: u.up, crew: u.crew, price: price(u, fl), mult: (s_rush(fl, unit) ? 2 : 1) * (1 + .1 * heat(u)), goal: shiftInfo(u, fl).goal, guest: guestFor(fl, unit), easy: !S.s.stats.shifts });
-  return { ok: true, shift: S.shift };
+// ---------- tình huống và lựa chọn ----------
+function bump(k, n) { S.s[k] = clamp(S.s[k] + n, 0, 100); }
+/** Số xu của một khoản tính theo ngày doanh thu, làm tròn cho dễ đọc. */
+export const worth = m => { const n = Math.abs(m) * dayGross() * .5, r = n > 20000 ? 1000 : n > 2000 ? 100 : 50; return Math.sign(m) * Math.max(r, Math.round(n / r) * r); };
+const context = () => { const s = S.s, g = dayGross(); return { day: s.day, shops: shopCount(), floors: s.floors.filter(f => f.state === 'open').length, happy: s.happy, mood: s.mood, q: s.q, price: rate('p'), loans: s.loans.length, rich: s.money > g * 3 }; };
+/** Chọn tình huống tiếp theo: việc đã hẹn trước, rồi cột mốc, rồi ngẫu nhiên trong những việc hợp hoàn cảnh. */
+export function nextCard(rng = Math.random) {
+  const s = S.s, c = context(), due = s.later.find(l => l.day <= s.day); if (due) return due.id;
+  const free = Object.entries(CARDS).filter(([id, k]) => !k.link && (!k.when || k.when(c)) && (s.asked[id] === undefined || (!k.first && s.day - s.asked[id] >= D.ASK_AGAIN)));
+  const first = free.find(([, k]) => k.first); if (first) return first[0];
+  const urgent = free.filter(([id]) => ['quiet', 'tired', 'angry'].includes(id)), list = urgent.length ? urgent : free; return list.length ? list[Math.floor(rng() * list.length)][0] : null;
 }
-/** Tính kết quả khi hết ca. Thua vẫn giữ xu đã bán được. */
-export function endShift() {
-  const sh = S.shift, s = S.s; if (!sh?.over) return null; S.shift = null;
-  const u = s.floors[sh.fl].units[sh.unit], win = H.won(sh), star = win && u.stars < D.SHOP_STARS, before = floorStars(sh.fl);
-  s.money += sh.coins; s.stats.shifts++; s.stats.served += sh.served; s.stats.earned += sh.coins; u.today += sh.coins; u.served += sh.served;
-  const record = sh.coins > u.best && u.best > 0; u.best = Math.max(u.best, sh.coins); if (!star && u.stars >= D.SHOP_STARS) u.heat = clamp((u.heat || 0) + (win ? 1 : -1), 0, 12); if (star) u.stars++; u.fails = win || heat(u) ? 0 : (u.fails || 0) + 1;
-  if (s_rush(sh.fl, sh.unit)) { s.rush = null; s.rushIn = 20; }
-  let guest = null; if (sh.met) { const had = s.book[sh.met.id] || 0; s.book[sh.met.id] = Math.min(D.GUEST_HEARTS, had + 1); guest = { def: sh.met, isNew: !had, hearts: s.book[sh.met.id] }; }
-  const after = floorStars(sh.fl), opened = before < D.STARS_NEXT && after >= D.STARS_NEXT && s.floors[sh.fl + 1]?.state === 'none' ? sh.fl + 1 : 0;
-  save(); return { win, star, stars: u.stars, coins: sh.coins, served: sh.served, goal: sh.goal, best: sh.best, record, guest, opened, unit: sh.unit, id: sh.id };
+/** Các lựa chọn khi tới tối mà không đủ tiền. Thiếu bao nhiêu thì tính theo bấy nhiêu. */
+function rescue() {
+  const s = S.s, need = s.short, back = Math.ceil(need * 1.15 * D.RESCUE.rate / 50) * 50; let worst = null;
+  each((u, fl, i) => { const v = Math.round(D.SHOP[u.id].cost * D.FLOOR_MULT[fl] * .6 / 100) * 100; if (shopCount() > 2 && (!worst || (v >= need ? worst.v < need || v < worst.v : v > worst.v))) worst = { fl, i, v, id: u.id }; }); // tiệm rẻ nhất mà đủ bù, không có thì tiệm đáng giá nhất
+  return { who: [s.mgr ? 3 : 0, 'flat'], t: 'Tối nay thiếu tiền!', d: `Trả hết lương và tiền hàng thì còn thiếu ${fmt(need)} xu.`, o: [
+    ...(s.loans.filter(l => l.due > s.day).length < 3 ? [{ t: 'Vay nóng ngân hàng', e: { back } }] : []), { t: 'Khất lương, mai trả bù', e: { owe: Math.ceil(need * 1.1 / 10) * 10, w: -Math.round(15 + 8 * (s.skips || 0)) } }, { t: 'Nhập hàng kém cho rẻ', e: { q: -Math.round(clamp(10 + need / dayGross() * 25, 10, 35)), h: -10 } },
+    ...(worst ? [{ t: `Bán lại ${/^Tiệm/.test(D.SHOP[worst.id].name) ? '' : 'tiệm '}${D.SHOP[worst.id].name}`, e: { sell: worst } }] : [])] };
 }
-/** Bỏ ngang ca đang chơi: không tính gì cả. */
-export const quitShift = () => { S.shift = null; };
-/** Đủ sao thì mở chi nhánh ở một thành phố tự chọn: xây lại từ đầu, giá bán cao hơn, Sổ mèo giữ nguyên. */
+export const card = () => S.s.ask === null ? null : S.s.ask === 'short' ? rescue() : CARDS[S.s.ask];
+/** Lựa chọn tốn hơn số xu đang có thì khoá lại, trừ khi mọi lựa chọn đều phải trả tiền. */
+export const affords = i => { const o = card().o, c = e => (e.m < 0 ? -worth(e.m) : 0) <= S.s.money; return c(o[i].e) || !o.some(x => c(x.e)); };
+/** Áp dụng lựa chọn thứ i của tình huống đang hỏi. Trả về { e, up } để giao diện báo lại. */
+export function decide(i) {
+  const s = S.s, id = s.ask, k = card(), pick1 = k?.o[i]; if (!pick1) return fail('Không có lựa chọn này');
+  if (!affords(i)) return fail(`Thiếu ${fmt(-worth(k.o[i].e.m) - s.money)} xu`);
+  const e = pick1.e, was = lead();
+  if (e.m) s.money = Math.max(0, s.money + worth(e.m));
+  if (e.loan) borrow(worth(e.loan), D.LOAN);
+  if (e.back) { s.money += Math.ceil(e.back / D.RESCUE.rate); s.loans.push({ n: e.back, due: s.day + D.RESCUE.days }); }
+  if (e.owe) { s.skips = Math.min(5, (s.skips || 0) + 1); s.loans.push({ n: e.owe, due: s.day + 1 }); } // khất càng nhiều lần thì nhân viên càng giận
+  if (e.sell) { s.floors[e.sell.fl].units[e.sell.i] = null; s.money += e.sell.v; clearUnit(e.sell.fl, e.sell.i); }
+  bump('q', e.q || 0); bump('happy', e.h || 0); bump('mood', e.w || 0); s.base = clamp(s.base + (e.h || 0) * .5, -25, 25);
+  if (e.crew) { let best = null; each(u => { if (u.crew < 3 && (!best || (u.lost || 0) > (best.lost || 0))) best = u; }); if (best) best.crew++; }
+  if (e.days) s.temp.push({ id, e: Object.fromEntries(['p', 't', 's', 'g'].filter(x => e[x]).map(x => [x, e[x]])), left: e.days });
+  else for (const x of ['p', 't', 's', 'g']) if (e[x]) s.pol[x] = clamp(s.pol[x] * (1 + e[x]), .7, 1.6);
+  if (e.d) s.dir[e.d[0]] += e.d[1];
+  s.later = s.later.filter(l => l.id !== id); if (e.later) s.later.push({ day: s.day + e.later[0], id: e.later[1] });
+  s.asked[id] = s.day; s.ask = null; s.chosen++; s.askIn = D.DAY * rnd(.75, 1.25);
+  const n = (e.h || 0) + (e.q || 0) * .6 + (e.t || 0) * 40 - (e.p || 0) * 60; S.say = { good: n >= 0, d: e.d?.[0], t: 0 };
+  if (id === 'short') settle(true);
+  const now = lead(), up = now.lvl > (was.id === now.id ? was.lvl : 0) ? now : null; save(); return { ok: true, e, up };
+}
+function borrow(n, L) { S.s.money += n; S.s.loans.push({ n: Math.round(n * L.rate / 50) * 50, due: S.s.day + L.days }); }
+function clearUnit(fl, i) { // tiệm đóng lại: khách bên trong ra về
+  const w = S.crowd[fl]; w.cats = w.cats.filter(c => c.room !== i && c.unit !== i); w.q[i] = []; w.rs[i] = [null, null, null, null]; w.serve[i] = 0;
+  for (let k = 0; k < w.seats.length; k++) if (w.seats[k] && !w.cats.some(c => c.id === w.seats[k])) w.seats[k] = null;
+  if (S.room?.unit === i && fl === S.s.floor) exitRoom();
+}
+function tickAsk(dt) {
+  const s = S.s; if (s.ask) return; s.askIn -= dt; if (s.askIn > 0 || s.clock > D.DAY - 5) return;
+  s.ask = nextCard(); if (s.ask) emit('ask', s.ask); else s.askIn = 20;
+}
+
+// ---------- hết một ngày ----------
+/** Trả hoá đơn. Thiếu tiền thì hỏi người chơi trước, chọn xong mới sang ngày mới. */
+function settle(forced) {
+  const s = S.s, b = bills();
+  if (!forced && s.money < b.total) { s.short = b.total - s.money; s.ask = 'short'; emit('ask', 'short'); return; }
+  s.money = Math.max(0, s.money - b.total); const net = Math.round(s.today.sold - b.goods - b.wages - b.taxNow);
+  s.profit = b.taxNow || taxLeft() === 0 ? 0 : s.profit + s.today.sold - b.goods - b.wages; s.loans = s.loans.filter(l => l.due > s.day); s.short = 0;
+  s.hist.push(net); if (s.hist.length > 7) s.hist.shift();
+  // ba chỉ số tự trôi dần về mức mà cách làm hiện tại đáng được nhận
+  const t = targets(), go = (k, v) => { s[k] = clamp(s[k] + (v - s[k]) * .22, 0, 100); }; go('happy', t.happy); go('mood', t.mood); s.q += (50 - s.q) * .04; s.base *= .96; s.skips = Math.max(0, (s.skips || 0) - .2); for (const x in s.pol) s.pol[x] += (1 - s.pol[x]) * .025; // chuyện cũ nhạt dần
+  s.lostShare = lostShare(); s.temp.forEach(e => { e.left--; }); s.temp = s.temp.filter(e => e.left > 0);
+  const quit = s.mood < 15 && leaver(); each(u => { u.last = u.today; u.today = 0; u.lost = 0; });
+  const guest = visitor(); s.today = { sold: 0, goods: 0, count: 0, lost: 0 }; s.clock = 0; s.day++;
+  emit('day', { day: s.day - 1, net, tax: b.taxNow, loans: b.loans, quit, guest }); save();
+}
+/** Bao nhiêu phần khách bỏ về vì tiệm quá đông. */
+export const lostShare = () => { const { count, lost } = S.s.today; return count + lost > 8 ? lost / (count + lost) : 0; };
+/** Mức mà khách vui và nhân viên sẽ trôi về nếu giữ nguyên cách làm. */
+export function targets() {
+  const s = S.s, n = Math.max(1, shopCount()), seats = sum(u => u.up.seats) / n;
+  return { happy: clamp(52 + (s.q - 50) * .6 - (rate('p') - 1) * 150 + seats * 3 + s.base + dirBonus('fam', 8) - lostShare() * 45, 5, 98), mood: clamp(56 + (rate('g') - 1) * 130 - (rate('t') - 1) * 25, 5, 98) };
+}
+/** Nhân viên chán quá thì nghỉ, chỉ những người tuyển thêm. */
+function leaver() { let who = null; each((u, fl) => { if (u.crew > 1 && !who) { u.crew--; who = { id: u.id, fl }; } }); if (who && S.room) makeCrew(); return who; }
+/** Cuối ngày có thể có một khách quý ghé, nếu trung tâm có đúng tiệm họ thích. */
+function visitor(rng = Math.random) {
+  const s = S.s, ok1 = g => s.floors.some((f, fl) => guestSpot(fl, g) >= 0), fresh = D.GUESTS.filter(g => !s.book[g.id] && ok1(g)), old = D.GUESTS.filter(g => s.book[g.id] && s.book[g.id] < D.GUEST_HEARTS && ok1(g));
+  const g = fresh.length && rng() < .3 + s.happy / 250 ? fresh[Math.floor(rng() * fresh.length)] : old.length && rng() < .15 ? old[Math.floor(rng() * old.length)] : null; if (!g) return null;
+  const isNew = !s.book[g.id]; s.book[g.id] = (s.book[g.id] || 0) + 1; return { def: g, isNew };
+}
+
+/** Đủ tầng và tiệm thì mở chi nhánh ở một thành phố tự chọn: xây lại từ đầu, giá bán cao hơn, Sổ mèo giữ nguyên. */
 export function newBranch(cityId = (S.s.cityId + 1) % D.CITY.length) {
-  const old = S.s; if (!branchReady()) return fail(`Cần đủ 5 tầng và ${D.STARS_BRANCH} sao`);
+  const old = S.s; if (!branchReady()) return fail(`Cần đủ 5 tầng và ${D.SHOPS_BRANCH} tiệm`);
   if (!D.CITY[cityId] || cityId === old.cityId) return fail('Chọn thành phố khác');
   const s = newGame(old.mgr, old.name); Object.assign(s, { branch: old.branch + 1, cityId, book: old.book, gift: old.gift, sound: old.sound, calm: old.calm, text: old.text, coach: 99 });
   S.room = null; save(); return { ok: true };
@@ -182,7 +284,7 @@ const dayNo = t => Math.round(Date.parse(t) / 864e5);
 export const giftReady = (day = today()) => S.s.gift.day !== day;
 /** Ngày thứ mấy trong chuỗi 7 ngày nếu nhận hôm nay; bỏ một ngày thì tính lại từ đầu. */
 export const giftDay = (day = today()) => dayNo(day) - dayNo(S.s.gift.day) === 1 ? S.s.gift.streak % 7 + 1 : 1;
-export const giftCoins = n => Math.max(1500 * n, round100(S.s.rate * 60 * n));
+export const giftCoins = n => Math.max(1500 * n, round100(netDay() * .4 * n));
 export function claimGift(day = today()) {
   if (!giftReady(day)) return fail('Hôm nay nhận rồi');
   const n = giftDay(day), coins = giftCoins(n), fresh = n === 7 ? D.GUESTS.filter(g => g.city === undefined && !S.s.book[g.id]) : [], guest = fresh.length ? pick(fresh) : null;
@@ -198,14 +300,6 @@ export function guestSpot(fl, g) {
   const units = S.s.floors[fl].units, [a, b] = g.need;
   return units.findIndex((u, i) => u?.id === a && (!b || partners(fl, i).some(k => units[k].id === b)));
 }
-/** Khách quý nào sẽ ghé tiệm này trong ca tới: ưu tiên mèo chưa có trong sổ. Cặp tiệm thì ghé bên nào cũng được. */
-export function guestFor(fl, unit, rng = Math.random) {
-  const s = S.s, list = D.GUESTS.filter(g => { const i = guestSpot(fl, g); return i === unit || (i >= 0 && g.need.length > 1 && partners(fl, i).includes(unit) && s.floors[fl].units[unit].id === g.need[1]); });
-  const fresh = list.filter(g => !s.book[g.id]), old = list.filter(g => s.book[g.id] && s.book[g.id] < D.GUEST_HEARTS);
-  if (fresh.length && rng() < .6) return fresh[Math.floor(rng() * fresh.length)];
-  return old.length && rng() < .35 ? old[Math.floor(rng() * old.length)] : null;
-}
-
 // ---------- khách đi lại ----------
 export const depth = y => .92 + .2 * clamp((y - D.MALL.yb) / D.MALL.front, 0, 1); // càng gần người xem càng to
 export const roomDepth = y => .9 + .22 * clamp((y - 480) / 700, 0, 1);
@@ -230,9 +324,13 @@ export function go(c, x, y) {
 const walkIn = (c, x, y) => { const a = AISLE + (c.lane || 0) * .4; c.path = Math.abs(c.y - y) < 40 && Math.abs(c.x - x) < 200 ? [[x, y]] : [[a, c.y], [a, y], [x, y]]; };
 
 function spawn(fl) {
-  const w = S.crowd[fl]; if (w.cats.length > 44) return;
+  const w = S.crowd[fl]; if (w.cats.length > 64) return;
   const e = pick(D.entryOn()), c = { id: w.next++, k: Math.floor(Math.random() * 8), x: e.x, y: e.y, path: [], st: 'walk', unit: -1, room: -1, sp: rnd(76, 100), dir: 1, ph: Math.random() * 6, buys: 0, t: 0 };
   w.cats.push(c); choose(fl, c);
+}
+/** Mở game là sảnh đã có sẵn khách, khỏi chờ bạn đầu tiên đi từ cửa vào. */
+export function warm() {
+  S.s.floors.forEach((f, fl) => { if (f.state !== 'open') return; const n = Math.min(16, Math.ceil(f.units.filter(Boolean).length * 1.6)); for (let i = 0; i < n; i++) { spawn(fl); const c = S.crowd[fl].cats.at(-1), o = pick(D.SLOTS).out; if (c.unit < 0) continue; if (i % 2 === 0) { const q = S.crowd[fl].q[c.unit]; if (q.length > 1) continue; [c.x, c.y] = D.room(f.units[c.unit].id).queue(q.length); c.room = c.unit; c.path = []; c.st = 'queue'; q.push(c); } else { [c.x, c.y] = o; c.last = -1; choose(fl, c); } } });
 }
 export const inside = (fl, i) => S.crowd[fl].cats.reduce((n, c) => n + (c.room === i ? 1 : 0), 0);
 // quãng đường đi theo hành lang; khách thường ghé chỗ gần, thỉnh thoảng mới đi xa
@@ -261,17 +359,17 @@ function step(c, dt) {
 }
 function tickFloor(fl, dt) {
   const s = S.s, f = s.floors[fl], w = S.crowd[fl]; if (f.state !== 'open') return;
-  const rate = f.units.filter(Boolean).length / 4.3 * (f.theme === 'food' ? 1.1 : 1);
-  if (Math.random() < rate * dt) spawn(fl);
+  const come = f.units.filter(Boolean).length / 18 * (f.theme === 'food' ? 1.1 : 1) * traffic();
+  if (Math.random() < come * dt) spawn(fl);
 
   f.units.forEach((u, i) => {
     if (!u) return; const q = w.q[i], head = q[0], R = D.room(u.id);
     if (head && !head.path.length) {
       w.serve[i] += dt;
-      if (w.serve[i] >= serveTime) {
+      if (w.serve[i] >= serveTime(u)) {
         w.serve[i] = 0; q.shift(); q.forEach((c, j) => { c.path = [R.queue(j)]; });
-        const add = Math.max(1, Math.round(price(u, fl) * idleShare(u))); // tiệm tự bán lặt vặt, tiền vào ví luôn
-        s.money += add; s.stats.earned += add; u.today += add; u.served++;
+        const add = price(u, fl); s.money += add; s.stats.earned += add; u.today += add; u.served++; s.stats.served++;
+        s.today.sold += add; s.today.count++; s.today.goods += goods(u, fl);
         head.buys++; head.last = i; head.item = D.GOOD[u.id] || 'bag'; head.joy = .9;
         const free = R.seats.map((v, k) => w.rs[i][k] ? -1 : k).filter(k => k >= 0);
         if (free.length && Math.random() < .6) { const k = pick(free); w.rs[i][k] = head.id; head.seat = k; head.st = 'toChair'; walkIn(head, ...R.seats[k].stand); }
@@ -308,7 +406,7 @@ function nextStop(c, u, q, R, s, fl) {
   if (c.todo > 0) { c.todo--; const [x, y, d] = pick(R.browse); c.spot = d; c.t = rnd(1.5, 3); return walkIn(c, x, y); }
   c.spot = 0;
   if (q.length < queueMax) { c.st = 'queue'; q.push(c); return walkIn(c, ...R.queue(q.length - 1)); }
-  c.last = c.unit; c.lost = true; c.st = 'exit'; walkIn(c, ...DOOR);
+  s.today.lost++; u.lost = (u.lost || 0) + 1; c.last = c.unit; c.lost = true; c.st = 'exit'; walkIn(c, ...DOOR);
 }
 
 // ---------- vào trong một tiệm ----------
@@ -332,24 +430,16 @@ function tickRoom(dt) {
   }
 }
 
-/** Giờ đông khách: một tiệm trên tầng đang xem được nhân đôi xu cho ca tới. Đứng ca xong thì đổi sang tiệm khác. */
-function tickRush(dt) {
-  const s = S.s, f = s.floors[s.floor]; if (s.rush && (s.rush.fl !== s.floor || !f.units[s.rush.unit])) { if (S.shift) return; s.rush = null; s.rushIn = 0; }
-  if (s.rush || S.shift || !s.stats.shifts || f.state !== 'open') return; s.rushIn -= dt; if (s.rushIn > 0) return;
-  const list = f.units.map((u, i) => i).filter(i => f.units[i] && i !== s.lastRush); if (f.units.filter(Boolean).length < 2) return; s.lastRush = pick(list); s.rush = { fl: s.floor, unit: s.lastRush };
-}
-
 let acc = 0;
-/** Tiến thời gian dt giây. hold: đang tạm dừng hoặc đang mở bảng, chỉ việc xây tầng chạy tiếp. */
+/** Tiến thời gian dt giây. hold: đang đọc bảng hoặc đang chờ quyết định, chỉ việc xây tầng chạy tiếp. Tua nhanh thì chia nhỏ để mèo vẫn đi đúng đường. */
 export function tick(dt, hold) {
   const s = S.s; if (!s) return;
-  advanceBuild(dt);
-  for (const e of S.fx) e.t += dt; S.fx = S.fx.filter(e => e.t < 1.3);
-  if (hold) return;
-  if (S.shift) H.tick(S.shift, dt);
-  const e0 = s.stats.earned;
-  for (let i = 0; i < s.floors.length; i++) tickFloor(i, dt);
-  tickRoom(dt); tickRush(dt);
-  s.rate += ((s.stats.earned - e0) / dt - s.rate) * Math.min(1, dt / 60);
+  for (const e of S.fx) e.t += dt; S.fx = S.fx.filter(e => e.t < 1.3); if (S.say && (S.say.t += dt) > 5) S.say = null;
+  if (hold || s.ask) return advanceBuild(dt);
+  for (let k = 0; k < s.speed && !s.ask; k++) step1(dt);
   acc += dt; if (acc > 5) { acc = 0; save(); }
+}
+function step1(dt) {
+  const s = S.s; advanceBuild(dt); for (let i = 0; i < s.floors.length; i++) tickFloor(i, dt); tickRoom(dt);
+  s.clock += dt; if (s.clock >= D.DAY) return settle(); tickAsk(dt);
 }
