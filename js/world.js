@@ -16,11 +16,10 @@ export function loadImages(progress) { let n = 0; return Promise.all(CORE.map(k 
 const roomArt = id => ['r_', 'c_', 'd_'].map(p => p + id);
 export const preRoom = id => Promise.all(roomArt(id).map(k => img[k] || load(k)));
 
-let cv, cx, W = 1, H = 1, dpr = 1, onTap = () => {}, time = 0, press = null, hint = null, held = 0; // held: số ngón đang đặt trên sảnh
+let cv, cx, W = 1, H = 1, dpr = 1, onTap = () => {}, time = 0, press = null, held = 0; // held: số ngón đang đặt trên sảnh
 /** Tuỳ chọn hiển thị: calm giảm chuyển động, text phóng chữ trong cảnh. */
 export const opt = { calm: false, text: 1 };
 /** Chỉ tay vào một chỗ trong cảnh khi hướng dẫn: 'empty', 'busy' hoặc null. */
-export const point = h => { hint = h; };
 const bob = (sp, a, ph = 0) => opt.calm ? 0 : Math.sin(time * sp + ph) * a;
 const fs = (size, min = 11.5) => Math.max(size, min / cam.z) * opt.text; // chữ trong cảnh không bao giờ nhỏ hơn 11 điểm trên màn hình
 export const cam = { x: 300, y: 600, z: .7, vx: 0, vy: 0, to: null };
@@ -40,7 +39,8 @@ function resize() {
   W = r.width; H = r.height; dpr = Math.min(3, window.devicePixelRatio || 1);
   cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); limit();
 }
-export function home() { cam.z = baseZ(); [cam.x, cam.y] = S.room ? [450, 640] : [D.MALL.cx, D.MALL.yb - 5]; cam.vx = cam.vy = 0; cam.to = null; limit(); }
+export function home() { // màn hình thấp thì hạ khung nhìn xuống, để thẻ định hướng không che mèo vàng
+  cam.z = baseZ(); [cam.x, cam.y] = S.room ? [450, 640] : [D.MALL.cx, D.MALL.yb - 5 + clamp(730 - H, 0, 60) / cam.z]; cam.vx = cam.vy = 0; cam.to = null; limit(); }
 /** Giới hạn của khung nhìn: [trái, phải, trên, dưới]. */
 function bounds() {
   const d = dim(), hw = W / 2 / cam.z, lo = (H / 2 - (S.room ? 92 : 0)) / cam.z, hi = d.h - (H / 2 - (S.room ? BOT : 0)) / cam.z;
@@ -141,7 +141,7 @@ export function draw(dt, hold) {
   if (view === 'room') { drawRoom(s, f, view2); return; }
   cx.fillStyle = '#EFEADD'; cx.fillRect(0, 0, W, H); // chỉ lộ ra khi kéo quá mép: cùng màu trong nhà
   view2(); cx.drawImage(floorArt(s.floor), 0, 0, D.WORLD.w, D.WORLD.h);
-  if (view === 'open') { drawFloor(s, f); arrow(); } else drawRaw(s, f);
+  if (view === 'open') { drawFloor(s, f); } else drawRaw(s, f);
 }
 
 // Phần tĩnh của tầng vẽ sẵn một lần, chỉ vẽ lại khi có tiệm hay tầng mới.
@@ -242,6 +242,7 @@ function garland(L) {
 function drop(p) { const n = S.fresh; if (!n || opt.calm || n.fl !== S.s.floor || setOf(p.k) !== n.k) return p; const q = clamp(n.t / .55, 0, 1); return { ...p, up: 260 * (1 - q) * (1 - q) + Math.sin(q * Math.PI) * 14 }; }
 /** Trên đầu mèo vàng: vòng tròn đầy dần theo lượt mua, đầy thì hiện hộp quà. */
 function fortune() {
+  if (!M.has('cat')) return;
   const l = S.s.luck, x = D.MALL.cx, y = D.MALL.yb + 398; if (!seen(x, y, 300, 200)) return;
   if (l.pick) return pill('🎁 Món mới', x, y + bob(3, 6), '#FFE88A', '#FFB62B', '#3D4F5F', fs(29, 13));
   const r = fs(27, 13); cx.lineWidth = r * .3; cx.fillStyle = 'rgba(255,255,255,.95)'; cx.beginPath(); cx.arc(x, y, r * 1.25, 0, 7); cx.fill(); cx.strokeStyle = '#EFE6CF'; cx.beginPath(); cx.arc(x, y, r * .85, 0, 7); cx.stroke();
@@ -275,13 +276,6 @@ function heart(x, y, r) {
 }
 /** Sáng lên khi ngón tay đang đặt vào một tiệm. */
 function glow(q) { cx.save(); cx.translate(q.x, q.y); cx.transform(q.side, .5, 0, 1, 0, 0); cx.fillStyle = 'rgba(255,255,255,.34)'; cx.strokeStyle = '#FFC94A'; cx.lineWidth = 9; rr(-D.MALL.sx / 2 + 4, -D.MALL.h + 4, D.MALL.sx - 8, D.MALL.h - 8, 14); cx.fill(); cx.stroke(); cx.restore(); }
-/** Mũi tên hướng dẫn: chỉ xuống đúng chỗ, hoặc nằm ở mép màn hình chỉ về phía đó. */
-function arrow() {
-  if (!hint || S.room) return; const f = S.s.floors[S.s.floor], i = hint === 'empty' ? f.units.indexOf(null) : f.units.reduce((b, u, n) => u && u.crew < 3 && (b < 0 || (u.lost || 0) > (f.units[b].lost || 0)) ? n : b, -1); if (i < 0) return;
-  const q = D.SLOTS[i], [X, Y] = toScreen(q.x, q.y - 250), x = clamp(X, 34, W - 34), y = clamp(Y, 190, H - 230), off = Math.hypot(X - x, Y - y) > 6, a = off ? Math.atan2(Y - y, X - x) : Math.PI / 2;
-  cx.setTransform(dpr, 0, 0, dpr, 0, 0); cx.save(); cx.translate(x, y); cx.rotate(a); cx.translate(bob(4, 5) - (off ? 0 : 22), 0); cx.fillStyle = '#FFC23A'; cx.strokeStyle = '#fff'; cx.lineWidth = 4; cx.lineJoin = 'round'; cx.beginPath();
-  [[22, 0], [0, -19], [0, -8], [-20, -8], [-20, 8], [0, 8], [0, 19]].forEach(([p, r], n) => n ? cx.lineTo(p, r) : cx.moveTo(p, r)); cx.closePath(); cx.stroke(); cx.fill(); cx.restore();
-}
 function floats() {
   for (const e of S.fx) {
     const a = clamp(1.3 - e.t, 0, 1); cx.globalAlpha = a; cx.font = `800 ${fs(30, 13)}px "Baloo 2"`; cx.textAlign = 'center'; cx.lineWidth = 7; cx.lineJoin = 'round'; cx.strokeStyle = '#fff'; cx.fillStyle = e.kind === 'coin' ? '#E07A00' : '#D8344A';

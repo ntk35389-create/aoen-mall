@@ -59,8 +59,8 @@ export const FLOORS = [
   { cost: 170000, time: 45 },
   { cost: 390000, time: 60 },
 ];
-// Mở đủ tiệm ở tầng dưới thì xây được tầng trên; đủ 5 tầng và đủ tiệm thì mở chi nhánh.
-export const SHOPS_NEXT = 6, SHOPS_BRANCH = 36;
+// Mở đủ tiệm ở tầng dưới thì xây được tầng trên; lên hạng 1 thì mở chi nhánh.
+export const SHOPS_NEXT = 6;
 // tầng càng cao mọi thứ càng đắt, vì tầng cao kiếm được nhiều hơn
 export const FLOOR_MULT = [.7, 1.9, 3.9, 6.8, 10.5], FLOOR_PRICE = [1, 1.35, 1.8, 2.3, 2.9];
 
@@ -101,9 +101,15 @@ export const GOODS = .32;      // tiền nhập hàng so với giá bán gốc
 export const WAGE = .77;        // lương một người mỗi ngày, tính bằng số món bán được
 export const RENT = { floor: [200, 1300, 3400, 7200, 13000], day: 70, max: 60 }; // mặt bằng: tầng cao đắt hơn nên vừa xây xong mà chưa có tiệm là lỗ; mỗi ngày cả khu đắt thêm một chút tới ngày thứ max
 export const RESALE = .7;     // bán lại tiệm được bao nhiêu phần giá mở
-// Mục tiêu của cổ đông: mỗi kỳ days ngày, giá trị công ty phải gấp lên mấy lần. Công ty càng lớn thì càng khó lớn nhanh, nên mục tiêu nhẹ dần.
-export const GOAL = { days: 10, up: [[0, 2.4], [20000, 2.5], [80000, 2.2], [250000, 1.75], [600000, 1.5], [1500000, 1.28]], ease: .7 };
-export const RANKS = [[0, 'Trung tâm nhỏ'], [30000, 'Trung tâm khu phố'], [120000, 'Trung tâm thành phố'], [500000, 'Tập đoàn'], [2000000, 'Đế chế mèo']];
+// Đích của cả game: trong thành phố có 10 trung tâm, bạn đứng thứ 10 và lần lượt vượt từng đối thủ để lên số 1.
+// val: giá trị công ty cần đạt để vượt; days: hẹn với cổ đông bao nhiêu ngày; open: phần chơi mở ra khi vượt xong.
+const V = (name, cat, hat, val, days, open, say) => ({ name, cat, hat, val, days, open, say });
+export const RIVALS = [
+  V('Chợ Mèo Con', 5, 'straw', 10000, 10, 'cat', 'Mới mở mà đông ghê!'), V('Siêu thị Bông', 1, 'party', 20000, 10, 'fit', 'Sảnh của tôi có cây đẹp lắm.'), V('Plaza Mướp', 0, 'cap', 40000, 10, 'invest', 'Tôi giàu nhờ cổ phiếu đó.'),
+  V('Mun Center', 2, 'beret', 80000, 10, '', 'Muốn qua tôi thì xây tầng 2 đi.'), V('Nhà Xanh Mall', 4, 'rain', 160000, 11, '', 'Hai tiệm hợp nhau phải đứng cạnh nhau.'), V('Sao Đêm Mall', 3, 'phones', 320000, 12, '', 'Khách của tôi trung thành lắm.'),
+  V('Vàng Vàng Plaza', 6, 'glasses', 650000, 13, '', 'Tiền phải để nó làm việc.'), V('Kim Cương Tower', 5, 'beret', 1300000, 15, '', 'Chỉ còn tôi với Hoàng Gia thôi.'), V('Hoàng Gia Mall', 7, 'crown', 2600000, 18, '', 'Ngôi số 1 là của tôi, mãi mãi!'),
+];
+export const PARTS = { cat: { icon: '🎁', name: 'Mèo vàng và Sổ mèo', t: 'Khách mua đủ thì mèo vàng cho món mới. Khách quý bắt đầu ghé.' }, fit: { icon: '🌳', name: 'Sửa sang sảnh', t: 'Sắm cây, ghế, đèn để khách tới đông và vui hơn.' }, invest: { icon: '📈', name: 'Đầu tư', t: 'Mua cổ phiếu và hùn vốn khi có tiền rảnh.' } };
 export const JOB_PAY = .45;   // thưởng việc nên làm, nhân với số nửa ngày doanh thu ghi trong menu.js
 export const LOAN = { days: 5, rate: 1.2 }, RESCUE = { days: 4, rate: 1.25 }; // vay chủ động và vay lúc kẹt
 export const ASK_AGAIN = 12;   // số ngày trước khi một tình huống được hỏi lại

@@ -18,11 +18,12 @@ function start(saved) {
   if (s.view) { [W.cam.x, W.cam.y, W.cam.z] = s.view; W.nudge(); }
   if (s.inRoom != null) { const i = s.inRoom, u = s.floors[s.floor].units[i]; if (u) W.preRoom(u.id).catch(() => {}).then(() => { if (!M.S.room && !UI.isOpen() && M.enter(i)) { W.home(); UI.refresh(); } }); }
   const gift = () => { if (M.giftReady() && !UI.isOpen()) UI.open('gift'); }; // quà mỗi ngày: hiện một lần khi vào game
-  if (saved) setTimeout(gift, 900);
+  if (!s.seen) { s.seen = 1; UI.open('journey', { intro: 1 }); } // nói rõ đích của game trước tiên
+  let giftAt = saved ? performance.now() + 900 : Infinity;
   let last = performance.now(), ui = 0;
   const frame = now => {
     const dt = clamp((now - last) / 1000, 0, .1); last = now;
-    if (!document.hidden) { const hold = UI.holding(); M.tick(dt || .001, hold); W.draw(dt, hold); ui += dt; if (ui > .4) { ui = 0; UI.refresh(); UI.flush(); } }
+    if (!document.hidden) { const hold = UI.holding(); M.tick(dt || .001, hold); W.draw(dt, hold); ui += dt; if (ui > .4) { ui = 0; UI.refresh(); if (now > giftAt && !UI.isOpen()) { giftAt = Infinity; gift(); } UI.flush(); } }
     requestAnimationFrame(frame);
   };
   requestAnimationFrame(frame);

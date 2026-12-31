@@ -30,7 +30,7 @@ const cost = n => `${C} ${fmt(n)}`, can = n => S.s.money >= n ? '' : 'no';
 
 export function toast(msg) { const t = $('#toast'); t.textContent = msg; t.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('on'), Math.max(4000, msg.length * 90)); }
 // bảng nhiều nội dung mở cao ngay, bảng ngắn mở nửa màn để vẫn thấy mall
-const TALL = ['shop', 'build', 'open', 'shops', 'book', 'branch', 'cash', 'ask', 'invest', 'dish', 'floors'];
+const TALL = ['shop', 'build', 'open', 'shops', 'book', 'branch', 'cash', 'ask', 'invest', 'dish', 'floors', 'journey'];
 let lastFocus = null;
 export function open(v, a = {}) { if (!view) lastFocus = document.activeElement?.closest?.('#hud [data-a]')?.dataset.a; if (v !== view) big = TALL.includes(v); view = v; arg = a; $('#hud').inert = true; put(true); hud(true); }
 export function close(slid) {
@@ -47,6 +47,7 @@ function put(force) {
   p.innerHTML = h; p.dataset.v = view; const b = p.querySelector('.body'), sh = p.querySelector('.sheet'); if (b && was === view) b.scrollTop = old; if (was) sh.style.animation = 'none';
   p.querySelectorAll('input[data-on]').forEach(i => { i.checked = SWITCH[i.dataset.on](); });
   const box = p.querySelector('.askbox section'); if (box) { sh.inert = true; box.querySelector('.btn').focus({ preventScroll: true }); } else ((f && p.querySelector(f)) || sh).focus({ preventScroll: true });
+  if (view === 'journey' && was !== view) p.querySelector('.me2')?.scrollIntoView({ block: 'center' });
   p.querySelector('.grab').hidden = !big && b.scrollHeight <= b.clientHeight + 2 && !p.querySelector('[data-a=close].veil');
 }
 export function refresh() { hud(); put(); }
@@ -69,25 +70,29 @@ function grabEnd() {
 }
 
 // ---------- màn chính ----------
-/** Một việc nên làm kế tiếp, kèm thưởng. Xong thì chính nó thành nút nhận thưởng. */
-function jobPill() { const j = M.todo(1)[0]; if (!j) return ''; return `<button class="job ${j.done ? 'got' : ''}" data-a="${j.done ? 'claimJob' : 'jobs'}" data-id="${j.id}">${j.done ? `<b>${j.t}</b><span class="n">Nhận ${C}${fmt(j.coins)}</span>` : `<b>${j.t}</b>${j.n > 1 ? `<span class="n">${j.have}/${j.n}</span>` : ''}<i aria-hidden="true">›</i>`}</button>`; }
-const AT = ['empty', 'busy', 'build']; // mỗi lời nhắc chỉ vào đúng một chỗ
-export function coachDone(i) { if (S.s && S.s.coach === i) { S.s.coach++; hud(true); } }
-/** Lời nhắc chỉ hiện khi việc đó làm được ngay. */
-const coachNow = (s, f) => s.floor === 0 && f.state === 'open' && ((s.coach === 0 && f.units.includes(null) && s.money >= Math.min(...Object.values(D.SHOP).filter(d => !f.units.some(u => u?.id === d.id)).map(d => M.shopCost(0, d.id)))) || (s.coach === 1 && f.units.some(u => u && u.lost > 2 && u.crew < 3 && s.money >= M.crewCost(u, 0) * 1.5)) || (s.coach === 2 && s.floors[1].state === 'none' && !M.floorLock(1) && s.money >= D.FLOORS[1].cost));
+const big$ = n => n >= 1e6 ? `${String(Math.round(n / 1e5) / 10).replace('.', ',')} triệu` : fmt(n);
+const face = r => W.guestPortrait({ id: `ask${r.cat}${r.hat}`, cat: r.cat, hat: r.hat });
+const climbed = () => { const g = S.s.goal; return g ? clamp(100 * (M.value() - g.from) / Math.max(1, g.need - g.from), 2, 100) : 100; };
+/** Thẻ định hướng, luôn ở một chỗ: đang leo hạng nào, và một việc nên làm ngay. */
+function climbCard() {
+  const s = S.s, r = M.rival(), g = s.goal, n = M.nextStep(), days = g ? g.day - s.day + 1 : 0;
+  const top = r ? `<img src="${face(r)}" alt=""><span class="m"><b>Hạng ${M.rank()} · Vượt ${r.name}</b>${bar(climbed(), 'g')}<small>Còn thiếu ${big$(Math.max(0, g.need - M.value()))}<em class="${days < 4 ? 'neg' : ''}">${days > 1 ? `Hẹn ${days} ngày` : 'Hẹn tối nay'}</em></small></span>` : `<span class="big1">👑</span><span class="m"><b>Số 1 ${M.city()}</b><small>Bạn đã vượt cả 9 đối thủ</small></span>`;
+  const note = !n ? '' : n.miss ? `Để dành thêm ${fmt(n.miss)} xu` : n.buy ? (n.pay ? `Hoàn vốn sau ${Math.max(1, Math.round(n.pay))} ngày` : '') : n.coins ? `${n.n > 1 ? `${n.have}/${n.n} · ` : ''}Thưởng ${fmt(n.coins)} xu` : '';
+  return `<section class="climb"><button class="c1" data-a="journey" aria-label="Xem bảng xếp hạng">${top}<i aria-hidden="true">›</i></button>${n ? `<button class="c2 ${n.done ? 'got' : n.miss ? 'wait' : ''}" data-a="${n.done ? 'claimJob' : 'doNext'}" ${n.done ? `data-id="${n.id}"` : ''}><span class="m"><b>${n.t}</b>${n.done ? '' : `<small>${note}</small>`}</span>${n.done ? `<span class="go">Nhận ${C}${fmt(n.coins)}</span>` : n.miss ? '' : '<span class="go">Làm ngay</span>'}</button>` : ''}</section>`;
+}
 const METER = [['happy', '😺', 'Khách vui'], ['q', '📦', 'Chất lượng hàng', 'Chất lượng'], ['mood', '👷', 'Nhân viên']];
 const tone = v => v < 30 ? 'r' : v < 48 ? '' : 'g';
 let gained = 0, flashed = {}; // chỉ số vừa đổi vì lựa chọn: hiện mũi tên trong vài giây
 const meters = s => METER.map(([k, , n, short]) => { const f = flashed[k], v = Math.round(s[k]); return `<span class="met ${tone(v)}"><span class="ml">${short || n}<b class="${f ? f > 0 ? 'up' : 'dn' : ''}">${f ? f > 0 ? '▲' : '▼' : ''}${v}</b></span>${bar(v, tone(v))}</span>`; }).join('');
 function hud(force) {
   const s = S.s, el = $('#hud'); if (!s || el.hidden || (down && !force)) return;
-  if (S.room) { W.point(null); return roomHud(s, el); }
-  const f = s.floors[s.floor], coach = coachNow(s, f), at = coach && AT[s.coach]; W.point(coach && !view ? at : null);
-  const tab = (a, i, t, n = '') => `<button data-a="${a}" class="${view === a || (a === 'build' && view === 'floors') ? 'on' : ''} ${at === a ? 'hint' : ''}"><img src="${pic(i)}" alt="">${n}<span class="tag">${t}</span></button>`;
+  if (S.room) return roomHud(s, el);
+  const f = s.floors[s.floor];
+  const tab = (a, i, t, n = '') => `<button data-a="${a}" class="${view === a || (a === 'build' && view === 'floors') ? 'on' : ''}"><img src="${pic(i)}" alt="">${n}<span class="tag">${t}</span></button>`;
   const h = `${topCard(s)}
-  ${f.state === 'open' ? jobPill() : ''}
+  ${f.state === 'open' ? climbCard() : ''}
   ${f.state === 'none' ? lot(s.floor) : f.state === 'build' ? progress(s.floor, f) : ''}
-  <nav class="menu">${tab('build', 'i_build', 'Xây dựng')}${tab('shops', 'i_shop', 'Cửa hàng')}${tab('invest', 'i_report', 'Đầu tư', s.mk.news && s.seenNews !== s.day ? '<em class="nw" aria-label="Có tin mới">!</em>' : '')}${tab('book', 'cat0', 'Sổ mèo')}${tab('lift', 'i_lift', 'Thang máy', `<em>${T(s.floor)}</em>`)}</nav>`;
+  <nav class="menu">${tab('build', 'i_build', 'Xây dựng')}${tab('shops', 'i_shop', 'Cửa hàng')}${M.has('invest') ? tab('invest', 'i_report', 'Đầu tư', s.mk.news && s.seenNews !== s.day ? '<em class="nw" aria-label="Có tin mới">!</em>' : '') : ''}${M.has('cat') ? tab('book', 'cat0', 'Sổ mèo') : ''}${s.floors[1].state === 'none' ? '' : tab('lift', 'i_lift', 'Thang máy', `<em>${T(s.floor)}</em>`)}</nav>`;
   if (h !== lastHud) { lastHud = h; el.innerHTML = h; }
 }
 /** Thẻ trên đầu gom mọi thứ cần theo dõi: tiền và khoản phải trả tối nay, ngày và tốc độ, rồi ba chỉ số có tên. Chạm vào tiền hoặc chỉ số thì mở sổ thu chi. */
@@ -106,10 +111,9 @@ function pairNote(fl, i) {
   const text = mates.length ? `<b class="t">♥ Đang hợp với ${mates.map(k => D.SHOP[units[k].id].name).join(' và ')}</b>Bán đắt hơn ${extra * mates.length}%.` : `<b class="t">♥ Hợp với ${D.likes(u.id).map(x => D.SHOP[x].name).join(', ')}</b>Đặt sát nhau thì bán đắt hơn ${extra}%.`;
   return `<div class="chip b"><span class="m">${text}</span>${btn('arrange', 'Xếp tiệm', 's w', `data-i="${i}"`)}</div>`;
 }
-/** Việc lớn kế tiếp: xây tầng hoặc mở chi nhánh. */
+/** Tầng kế tiếp cần gì. */
 function goalOf(s) {
-  const i = s.floors.findIndex(f => f.state === 'none'), many = n => ({ v: M.shopCount(), goal: D.SHOPS_BRANCH, text: n });
-  if (i < 0) return M.branchReady() ? many('Mở được chi nhánh mới rồi!') : many(`Đủ ${D.SHOPS_BRANCH} tiệm thì mở chi nhánh`);
+  const i = s.floors.findIndex(f => f.state === 'none'); if (i < 0) return { v: M.shopCount(), goal: D.UNITS * 5, text: 'Đã có đủ 5 tầng' };
   const n = M.shopCount(i - 1); return { v: Math.min(n, D.SHOPS_NEXT), goal: D.SHOPS_NEXT, text: n >= D.SHOPS_NEXT ? `Xây được tầng ${i + 1} rồi!` : `Mở đủ ${D.SHOPS_NEXT} tiệm ở tầng ${i} để xây tầng ${i + 1}` };
 }
 const COG = '<svg viewBox="0 0 40 40" aria-hidden="true"><g fill="#C9B8A8">' + [0, 45, 90, 135].map(a => `<rect x="16" y="4" width="8" height="32" rx="3" transform="rotate(${a} 20 20)"/>`).join('') + '<circle cx="20" cy="20" r="11.5"/></g><circle cx="20" cy="20" r="5" fill="#FBF8F0"/></svg>';
@@ -160,7 +164,7 @@ const VIEWS = {
   /** Tình huống: 3 hoặc 4 lựa chọn, chạm là chọn. Không có nút đóng vì trung tâm đang chờ quyết định. */
   ask() {
     const k = M.card(); if (!k) return ''; const [cat, hat] = k.who;
-    return sheet(k.t, `<div class="who"><img src="${W.guestPortrait({ id: `ask${cat}${hat}`, cat, hat })}" alt=""><p>${k.d}</p></div>${k.o.map((x, i) => `<button class="opt" data-a="pick" data-i="${i}"><b>${x.t}</b><span class="fx">${chips(x.e)}</span></button>`).join('')}`, { shut: false });
+    return sheet(k.t, `<div class="who"><img src="${W.guestPortrait({ id: `ask${cat}${hat}`, cat, hat })}" alt=""><p>${k.d}</p></div>${k.part ? `<div class="chip p"><span class="big1">${k.part.icon}</span><span class="m"><b class="t">Mở thêm: ${k.part.name}</b>${k.part.t}</span></div>` : ''}${k.o.map((x, i) => `<button class="opt" data-a="pick" data-i="${i}"><b>${x.t}</b><span class="fx">${chips(x.e)}</span></button>`).join('')}`, { shut: false });
   },
   /** Sổ thu chi: tối nay trả gì, còn lại bao nhiêu, và vì sao khách với nhân viên vui hay buồn. */
   cash() {
@@ -175,9 +179,13 @@ const VIEWS = {
     <h3>Trung tâm đang đi theo hướng</h3><div class="dirs">${Object.entries(DIR).map(([k, d]) => { const v = s.dir[k], lv = DIR_AT.filter(x => v >= x).length, next = DIR_AT[lv]; return `<div class="${l.lvl && l.id === k ? 'on' : ''}" style="--c:${d.col[0]}"><b>${d.icon} ${d.name}</b>${bar(next ? v / next * 100 : 100)}<small>${l.id === k && l.lvl ? `Cấp ${lv}: ${d.perk(lv)}` : next ? `${v}/${next} điểm` : 'Đủ cấp'}</small></div>`; }).join('')}</div>
     ${s.temp.length ? `<p class="c mut">Đang có hiệu lực: ${s.temp.map(e => Object.entries(e.e).map(([k, v]) => `${{ p: 'giá bán', t: 'lượng khách', s: 'tiền hàng', g: 'lương' }[k]} ${pct(v)}`).join(', ') + ` (còn ${e.left} ngày)`).join('; ')}</p>` : ''}`, { num: `Ngày ${s.day}` });
   },
-  /** Ba việc nên làm tiếp theo. */
-  jobs() {
-    return sheet('Việc nên làm', M.todo().map(j => `<div class="row ${j.done ? 'hot' : ''}"><div class="m"><b>${j.t}</b><small>Thưởng ${fmt(j.coins)} xu</small>${j.n > 1 ? bar(100 * j.have / j.n) : ''}</div>${j.done ? btn('claimJob', 'Nhận', 's', `data-id="${j.id}"`) : btn('goJob', 'Đi tới', 's w', `data-go="${j.go}"`)}</div>`).join('') || '<p class="c">Bạn đã làm xong mọi việc. Giỏi quá!</p>');
+  /** Bảng xếp hạng 10 trung tâm trong thành phố: đích của cả game, và cũng là màn giới thiệu lúc mới vào. */
+  journey() {
+    const s = S.s, b = s.beat, need = s.goal?.need, v = M.value(), r = M.rival(), days = s.goal ? s.goal.day - s.day + 1 : 0;
+    const row = i => { const x = D.RIVALS[i], done = i < b, next = i === b, p = x.open && D.PARTS[x.open]; return `<div class="rung ${done ? 'past' : next ? 'next' : ''}"><b class="no">${D.RIVALS.length - i + (done ? 1 : 0)}</b><img src="${face(x)}" alt=""><span class="m"><b>${x.name}</b><small>${done ? 'Đã vượt' : next ? `“${x.say}”` : p && !M.has(x.open) ? `${p.icon} Vượt qua thì mở ${p.name}` : ''}</small></span><span class="n">${done ? '✓' : big$(M.rivalValue(i))}</span></div>`; };
+    const me = `<div class="rung me2"><b class="no">${M.rank()}</b><img src="${pic('mgr' + s.mgr)}" alt=""><span class="m"><b>${esc(s.name)}</b>${r ? `${bar(climbed(), 'g')}<small>Còn thiếu ${big$(Math.max(0, need - v))} để vượt</small>` : '<small>Không còn ai ở trên bạn</small>'}</span><span class="n">${big$(v)}</span></div>`;
+    const say = !r ? `Bạn là số 1 ${M.city()}. Mở chi nhánh để chinh phục thành phố tiếp theo.` : arg.intro ? `${M.city()} có 10 trung tâm thương mại. Bạn đang đứng thứ ${M.rank()}. <b>Leo lên số 1!</b>` : `Cổ đông hẹn bạn vượt ${r.name} ${days > 1 ? `trong ${days} ngày nữa` : 'tối nay'}.`;
+    return sheet(arg.intro ? 'Mục tiêu của bạn' : `Xếp hạng ${M.city()}`, `<p class="c lead">${say}</p><div class="ladder">${D.RIVALS.map((_, i) => i).filter(i => i >= b).reverse().map(row).join('')}${me}${D.RIVALS.map((_, i) => i).filter(i => i < b).reverse().map(row).join('')}</div><p class="c mut">Xếp theo giá trị công ty: tiền mặt cộng với tiệm, tầng và mọi thứ bạn đã mua.</p>`, { foot: arg.intro ? btn('close', r ? `Bắt đầu, vượt ${r.name}` : 'Vào chơi') : !r ? btn('askBranch', 'Chọn thành phố mới') : '' });
   },
   /** Mèo vàng đãi món mới: chọn một trong ba. */
   dish() {
@@ -185,7 +193,7 @@ const VIEWS = {
     return sheet('Chọn một món mới', `<p class="c mut">Mèo vàng gom đủ lượt mua rồi. Món được giữ mãi, kể cả khi sang chi nhánh.</p>${l.map(([id, k], i) => { const g = Math.round(M.dishGain(id, k)); return `<button class="opt dsh" data-a="takeDish" data-i="${i}"><img src="${front(id)}" alt=""><span><b>${DISH[id][k]}</b><small>${D.SHOP[id].name}</small><span class="fx"><i class="up">${KIND[k].icon} ${KIND[k].t}</i>${g >= 5 ? `<i>Lãi thêm khoảng ${fmt(g)}/ngày</i>` : ''}</span></span></button>`; }).join('')}`);
   },
   floors() {
-    const s = S.s, g = goalOf(s), tabs = `<div class="tabs two2"><button class="${arg.tab ? '' : 'on'}" data-a="fitTab" data-v="">Xây tầng</button><button class="${arg.tab ? 'on' : ''}" data-a="fitTab" data-v="1">Sửa sang sảnh</button></div>`;
+    const s = S.s, g = goalOf(s), tabs = !M.has('fit') ? '' : `<div class="tabs two2"><button class="${arg.tab ? '' : 'on'}" data-a="fitTab" data-v="">Xây tầng</button><button class="${arg.tab ? 'on' : ''}" data-a="fitTab" data-v="1">Sửa sang sảnh</button></div>`;
     if (arg.tab) {
       const open = s.floors.map((f, i) => i).filter(i => s.floors[i].state === 'open'), fl = open.includes(arg.f) ? arg.f : open.includes(s.floor) ? s.floor : 0, f = s.floors[fl];
       return sheet('Xây dựng', `${tabs}${open.length > 1 ? `<div class="tabs">${open.map(i => `<button class="${i === fl ? 'on' : ''}" data-a="fitFloor" data-i="${i}">Tầng ${i + 1}</button>`).join('')}</div>` : ''}${FITS.map(k => { const c = M.fitCost(fl, k), has = f.fit[k]; return `<div class="row"><img class="fit" src="${pic(FIT[k].img)}" alt=""><div class="m"><b>${FIT[k].name}</b><small>${FIT[k].t}${has ? '' : `. ${payback(c, M.fitGain(fl, k))}`}</small></div>${has ? '<span class="n pos">✓ Đã có</span>' : btn('buyFit', cost(c), 's ' + can(c), `data-id="${k}" data-f="${fl}" aria-label="Sắm ${FIT[k].name}"`)}</div>`; }).join('')}`, { num: T(fl) });
@@ -201,7 +209,7 @@ const VIEWS = {
   },
   open() {
     const fl = S.s.floor, f = S.s.floors[fl], tab = arg.t || f.theme, sel = D.SHOP[arg.id];
-    return sheet('Mở cửa hàng', `<div class="tabs">${Object.entries(D.THEMES).sort(([a], [b]) => (b === f.theme) - (a === f.theme)).map(([k, t]) => `<button class="${k === tab ? 'on' : ''}" data-a="shopTab" data-t="${k}">${t.name} ${trend(M.heat(k))}</button>`).join('')}</div><p class="c mut">${D.THEMES[tab].perk}. Tiệm hợp hàng xóm thì cả hai bán đắt hơn.</p>
+    return sheet('Mở cửa hàng', `<div class="tabs">${Object.entries(D.THEMES).sort(([a], [b]) => (b === f.theme) - (a === f.theme)).map(([k, t]) => `<button class="${k === tab ? 'on' : ''}" data-a="shopTab" data-t="${k}">${t.name} ${M.has('invest') ? trend(M.heat(k)) : ''}</button>`).join('')}</div><p class="c mut">${D.THEMES[tab].perk}. Tiệm hợp hàng xóm thì cả hai bán đắt hơn.</p>
     <div class="grid">${D.THEMES[tab].shops.map(d => { const has = f.units.some(u => u && u.id === d.id), c = M.shopCost(fl, d.id), fit = [arg.i - 2, arg.i + 2].some(k => f.units[k] && D.likes(d.id).includes(f.units[k].id)), hot = D.CITY[S.s.cityId].hot?.includes(d.id); return `<button class="tile ${has ? 'lock' : ''} ${fit && !has ? 'fit' : ''} ${arg.id === d.id ? 'sel' : ''}" data-a="pickShop" data-id="${d.id}" ${has ? 'data-off="Tầng này đã có tiệm đó"' : ''}><div class="pic"><img src="${front(d.id)}" alt="">${fit && !has ? '<em>♥ Hợp hàng xóm</em>' : hot && !has ? '<em>★ Đang chuộng</em>' : ''}</div><span class="t">${d.name}</span><small class="mut">${has ? '' : `Lãi khoảng ${fmt(M.planNet(fl, d.id))} một ngày`}</small><span class="n">${has ? 'Đã mở' : cost(c)}</span></button>`; }).join('')}</div>`, { num: T(fl), foot: sel ? `<p class="c">${payback(M.shopCost(fl, sel.id), M.planNet(fl, sel.id))} Hợp với ${D.likes(sel.id).map(x => D.SHOP[x].name).join(', ')}.</p>` + warn(M.shopCost(fl, sel.id)) + btn('doOpen', `${C} Mở ${sel.name} · ${fmt(M.shopCost(fl, sel.id))}`, can(M.shopCost(fl, sel.id))) : '<p class="c mut">Chọn một tiệm để mở</p>' });
   },
   shop() {
@@ -210,7 +218,7 @@ const VIEWS = {
     <div class="row"><img class="pf big" src="${W.portrait(u.id, Math.min(u.crew, 2))}" alt=""><div class="m"><b>${u.crew} người đang làm</b><small>Mỗi người lương ${fmt(w)} một ngày.${next ? ` Thêm người thì bán nhanh hơn, ít khách bỏ về.` : ' Tiệm đã đủ người.'}</small>${u.crew > 1 ? '<button class="txt" data-a="fire">Cho một người nghỉ</button>' : ''}</div>${next ? btn('hireCrew', cost(c), 's ' + can(c), `aria-label="Tuyển ${next.title}"`) : ''}</div>
     ${D.UPGRADES.map(g => { const k = u.up[g.id], c = M.upCost(u, g.id, fl), max = k >= D.UP_MAX; return `<div class="row"><img src="${pic(g.icon)}" alt=""><div class="m"><b>${g.name}</b><small>${g.desc}</small><div class="seg">${Array.from({ length: D.UP_MAX }, (_, i) => `<i class="${i < k ? 'on' : ''}"></i>`).join('')}</div></div>${btn('up', max ? 'Tối đa' : cost(c), 's ' + (max ? 'no' : can(c)), `data-id="${g.id}" aria-label="Nâng cấp ${g.name}"`)}</div>`; }).join('')}
     ${S.s.menu[u.id]?.length ? `<div class="chip"><span class="m"><b class="t">Món mới</b>${S.s.menu[u.id].map(k => `${KIND[k].icon} ${DISH[u.id][k]}`).join(', ')}</span></div>` : ''}${pairNote(fl, arg.i)}
-    <div class="row"><div class="m"><b>Bán lại tiệm này</b><small>${D.THEMES[d.theme].name} đang ${heatWord(M.heat(d.theme))}. Mở mới ở đây tốn ${fmt(M.shopCost(fl, u.id))}.</small></div>${btn('ask', cost(M.resale(u, fl)), 's w', `aria-label="Bán lại ${d.name}"`)}</div>`, { num: T(fl) }) + (arg.sure ? ask(`Bán lại ${d.name}?`, `Bạn nhận ${fmt(M.resale(u, fl))} xu. Nâng cấp và người của tiệm này sẽ mất theo.`, 'Bán lại', 'sellShop') : '');
+    <div class="row"><div class="m"><b>Bán lại tiệm này</b><small>${M.has('invest') ? `${D.THEMES[d.theme].name} đang ${heatWord(M.heat(d.theme))}. ` : ''}Mở mới ở đây tốn ${fmt(M.shopCost(fl, u.id))}.</small></div>${btn('ask', cost(M.resale(u, fl)), 's w', `aria-label="Bán lại ${d.name}"`)}</div>`, { num: T(fl) }) + (arg.sure ? ask(`Bán lại ${d.name}?`, `Bạn nhận ${fmt(M.resale(u, fl))} xu. Nâng cấp và người của tiệm này sẽ mất theo.`, 'Bán lại', 'sellShop') : '');
   },
   shops() {
     const s = S.s, fl = arg.f ?? (s.floors[s.floor].state === 'open' ? s.floor : 0), f = s.floors[fl], sel = f.units[arg.sel] ? arg.sel : null, u = sel === null ? null : f.units[sel], mates = u ? D.likes(u.id) : [], extra = Math.round(M.pairBonus() * 100);
@@ -222,8 +230,8 @@ const VIEWS = {
   },
   /** Đầu tư: công ty đáng giá bao nhiêu so với mục tiêu, thị trường đang ra sao, và tiền đang nằm ở đâu. */
   invest() {
-    const s = S.s, v = M.value(), g = s.goal, days = g.day - s.day + 1, n = s.mk.news, mine = M.stocks(), put = s.mk.bets.reduce((a, b) => a + b.n, 0); s.seenNews = s.day;
-    return sheet('Đầu tư', `<div class="led"><div class="line"><span>Giá trị công ty</span><b>${M.rank(v)}</b></div><b class="val">${fmt(v)}</b>${bar(100 * (v - g.from) / (g.need - g.from), v >= g.need ? 'g' : '')}<div class="line"><span>Cổ đông cần ${fmt(g.need)}</span><b class="${v >= g.need ? 'pos' : days < 4 ? 'neg' : ''}">${v >= g.need ? 'Đã đạt' : days > 1 ? `Còn ${days} ngày` : 'Tối nay chốt'}</b></div></div>
+    const s = S.s, v = M.value(), r = M.rival(), n = s.mk.news, mine = M.stocks(), put = s.mk.bets.reduce((a, b) => a + b.n, 0); s.seenNews = s.day;
+    return sheet('Đầu tư', `<div class="led"><div class="line"><span>Giá trị công ty</span><b>Hạng ${M.rank()}</b></div><b class="val">${fmt(v)}</b>${bar(climbed(), 'g')}${r ? `<div class="line"><span>Vượt ${r.name}</span><b>${big$(s.goal.need)}</b></div>` : ''}</div>
     ${s.mk.season ? `<div class="chip ${s.mk.season.dir > 0 ? 'p' : 'bad'}"><span class="m"><b class="t">${s.mk.season.dir > 0 ? '🎉 Mùa lễ, giá bán cao hơn' : '🌧️ Mùa ế, giá bán thấp hơn'}</b>Còn ${s.mk.season.left} ngày.</span></div>` : ''}
     ${n ? `<div class="chip ${n.dir > 0 ? 'p' : 'bad'}"><span class="m"><b class="t">📰 ${K.CO[n.k].of} có thể ${n.dir > 0 ? 'lên giá ▲' : 'xuống giá ▼'}</b>${n.t}.</span></div>` : ''}
     <h3>Cổ phiếu</h3>${K.KEYS.map(k => { const c = K.CO[k], h = s.mk.co[k].hist, q = M.quote(k), was = h.at(-2) || q, d = Math.round((q / was - 1) * 100), own = s.mk.hold[k], w = M.held(k), lot = M.lotSize(k), gain = own ? Math.round((w / own.cost - 1) * 100) : 0;
@@ -251,11 +259,11 @@ const VIEWS = {
     return sheet('Cài đặt', `${sw('sound', 'Âm thanh', 'Nhạc bạn đang nghe vẫn phát tiếp')}${sw('calm', 'Giảm chuyển động', 'Bớt trượt, lắc và nhún trên màn hình')}
     <div class="row wrap"><span class="m"><b>Cỡ chữ</b></span><div class="tabs">${TEXT.map(([v, t]) => `<button class="${(s.text || 0) === v ? 'on' : ''}" data-a="text" data-v="${v}" aria-pressed="${(s.text || 0) === v}">${t}</button>`).join('')}</div></div>
     <button class="row" data-a="help"><span class="m"><b>Cách chơi</b><small>Xem lại các thao tác và mục tiêu</small></span><span class="n" aria-hidden="true">›</span></button>
-    <div class="row"><span class="m"><b>Thêm vào màn hình chính</b><small>Trong Safari, bấm Chia sẻ rồi chọn “Thêm vào MH chính”.</small></span></div>${btn('ask', 'Chơi lại từ đầu', 'w d')}<p class="c mut">Chi nhánh ${s.branch} · ${M.city()}. Bản thử 1.3. Game tự lưu trên máy này.</p>`) + (arg.sure ? ask('Xoá toàn bộ tiến trình?', `Bạn sẽ mất ${esc(s.name)} với ${M.shopCount()} tiệm. Không lấy lại được.`, 'Xoá', 'wipe') : '');
+    <div class="row"><span class="m"><b>Thêm vào màn hình chính</b><small>Trong Safari, bấm Chia sẻ rồi chọn “Thêm vào MH chính”.</small></span></div>${btn('ask', 'Chơi lại từ đầu', 'w d')}<p class="c mut">Chi nhánh ${s.branch} · ${M.city()}. Bản thử 1.4. Game tự lưu trên máy này.</p>`) + (arg.sure ? ask('Xoá toàn bộ tiến trình?', `Bạn sẽ mất ${esc(s.name)} với ${M.shopCount()} tiệm. Không lấy lại được.`, 'Xoá', 'wipe') : '');
   },
   help() {
-    const l = [['i_mall', 'Trung tâm tự chạy', 'Khách tự vào mua, tiền tự về ví. Bạn mở thêm tiệm, tuyển người và xây tầng.'], ['i_task', 'Ra quyết định', 'Thỉnh thoảng có tình huống với 3 hoặc 4 lựa chọn. Thiếu tiền thì vẫn chọn được, phần thiếu thành khoản vay.'], ['i_report', 'Đầu tư', `Mua cổ phiếu lúc rẻ, bán lúc cao, hoặc hùn vốn. Cứ ${D.GOAL.days} ngày cổ đông xem giá trị công ty có đạt mục tiêu không.`], ['goods', 'Giữ dòng tiền', `Mỗi tối trả lương, tiền nhập hàng và mặt bằng, ${D.TAX_EVERY} ngày đóng thuế một lần. Để yên không mở thêm thì sẽ lỗ dần.`], ['blossom', 'Sửa sang và món mới', 'Vào Xây dựng để sắm đồ cho sảnh, mua gì hiện ra nấy. Khách mua đủ thì mèo vàng ở tầng 1 cho bạn chọn một món mới.'], ['cat0', 'Hỏi khách', 'Chạm vào khách trên sảnh để nghe họ nghĩ gì. Họ hay mách tin thị trường.'], ['cat7', 'Chọn hướng đi', Object.values(DIR).map(d => d.name).join(', ') + '. Đi đủ sâu một hướng thì sảnh đổi diện mạo và có lợi thế riêng.'], ['i_build', 'Xây tiếp', `Đủ ${D.SHOPS_NEXT} tiệm ở một tầng thì xây tầng trên. Đủ 5 tầng và ${D.SHOPS_BRANCH} tiệm thì mở chi nhánh ở thành phố khác.`], ['i_lift', 'Đi lại', 'Kéo để đi quanh tầng, chụm hai ngón hoặc chạm đúp để phóng. Nút ×1 ở trên để tua nhanh.']];
-    return sheet('Cách chơi', l.map(([i, t, d]) => `<div class="row"><img src="${pic(i)}" alt=""><div class="m"><b>${t}</b><small>${d}</small></div></div>`).join('') + '<p class="c mut">Khi mở bảng, mall đứng yên chờ bạn.</p>', { back: true, foot: btn('recoach', 'Chỉ lại từng bước') });
+    const l = [['cat7', 'Leo lên hạng 1', 'Thành phố có 10 trung tâm. Giá trị công ty của bạn cao hơn ai thì vượt người đó. Lên hạng 1 thì mở chi nhánh ở thành phố khác.'], ['i_task', 'Xem thẻ ở cuối màn hình', 'Dòng trên là đối thủ cần vượt. Dòng dưới là việc nên làm ngay.'], ['i_mall', 'Trung tâm tự chạy', 'Khách tự vào mua, tiền tự về ví. Bạn dùng tiền đó mở tiệm, tuyển người và xây tầng.'], ['i_report', 'Ra quyết định', 'Thỉnh thoảng có tình huống với 3 hoặc 4 lựa chọn. Thiếu tiền thì vẫn chọn được, phần thiếu thành khoản vay.'], ['goods', 'Giữ dòng tiền', `Mỗi tối trả lương, tiền nhập hàng và mặt bằng, ${D.TAX_EVERY} ngày đóng thuế một lần. Để yên không mở thêm thì sẽ lỗ dần.`], ['i_gift', 'Lên hạng thì có thêm trò', 'Hạng 9 có mèo vàng và Sổ mèo, hạng 8 được sửa sang sảnh, hạng 7 được mua cổ phiếu.'], ['i_lift', 'Đi lại', 'Kéo để đi quanh tầng, chụm hai ngón hoặc chạm đúp để phóng. Nút ×1 ở trên để tua nhanh.']];
+    return sheet('Cách chơi', l.map(([i, t, d]) => `<div class="row"><img src="${pic(i)}" alt=""><div class="m"><b>${t}</b><small>${d}</small></div></div>`).join('') + '<p class="c mut">Khi mở bảng, mall đứng yên chờ bạn.</p>', { back: true, foot: btn('journey', 'Xem bảng xếp hạng') });
   },
 };
 const TEXT = [[0, 'Theo máy'], [1, 'Vừa'], [1.15, 'Lớn'], [1.3, 'Rất lớn']], SWITCH = { sound: () => S.s.sound, calm: () => W.opt.calm };
@@ -292,10 +300,19 @@ function warn(n) { const s = S.s, b = M.forecast(); return s.money >= n && b.end
 // ---------- xử lý bấm nút ----------
 function act(r, good) { if (!r.ok) { play('bad'); toast(r.msg); return false; } play(good || 'good'); return true; }
 const A = {
-  close, home() { close(); W.home(); }, out() { goOut(); }, upgrades(d) { open('shop', { i: +d.i }); }, cash() { open('cash'); }, speed() { S.s.speed = S.s.speed % 3 + 1; M.save(); }, pick(d) { if (performance.now() - askedAt < 450) return; pickOne(+d.i); }, fire() { if (act(M.fireCrew(S.s.floor, arg.i), 'tap')) toast('Đã cho một người nghỉ. Nhân viên khác hơi buồn.'); }, hireCrew() { const u = S.s.floors[S.s.floor].units[arg.i], t = D.ROOMS[u.id].crew[u.crew]?.title; if (act(M.hireCrew(S.s.floor, arg.i))) { coachDone(1); toast(`${t} bắt đầu làm việc!`); } }, shopTab(d) { arg.t = d.t; arg.id = null; }, jobs() { open('jobs'); }, claimJob(d) { const r = M.claimJob(d.id); if (act(r, 'coin')) { toast(`Nhận thưởng ${fmt(r.coins)} xu`); if (view === 'jobs' && !M.todo().length) close(); } },
-  async goJob(d) { const s = S.s, g = d.go, fl = [s.floor, ...s.floors.keys()].find(i => s.floors[i].state === 'open' && s.floors[i].units.includes(null)); if (g === 'shop') return fl === undefined ? open('floors') : A.seeEmpty({ f: fl }); if (g === 'fit') return open('floors', { tab: 1 }); if (g === 'crew') return open('shops'); if (g === 'build') return open('floors'); if (g !== 'cat') return open(g); close(); if (s.floor) await ride(0); W.home(); onWorldTap('cat'); },
+  close, home() { close(); W.home(); }, out() { goOut(); }, upgrades(d) { open('shop', { i: +d.i }); }, cash() { open('cash'); }, speed() { S.s.speed = S.s.speed % 3 + 1; M.save(); }, pick(d) { if (performance.now() - askedAt < 450) return; pickOne(+d.i); }, fire() { if (act(M.fireCrew(S.s.floor, arg.i), 'tap')) toast('Đã cho một người nghỉ. Nhân viên khác hơi buồn.'); }, hireCrew() { const u = S.s.floors[S.s.floor].units[arg.i], t = D.ROOMS[u.id].crew[u.crew]?.title; if (act(M.hireCrew(S.s.floor, arg.i))) { toast(`${t} bắt đầu làm việc!`); } }, shopTab(d) { arg.t = d.t; arg.id = null; }, journey() { open('journey'); }, claimJob(d) { const r = M.claimJob(d.id); if (act(r, 'coin')) { toast(`Nhận thưởng ${fmt(r.coins)} xu`); } },
+  /** Đưa thẳng tới chỗ làm được việc đang ghi trên thẻ định hướng. */
+  async doNext() {
+    const s = S.s, n = M.nextStep(); if (!n) return; const fl = n.fl ?? [s.floor, ...s.floors.keys()].find(i => s.floors[i].state === 'open' && s.floors[i].units.includes(null));
+    if (n.go === 'open') { if (fl !== s.floor) await ride(fl); W.focusUnit(n.i); return open('open', { i: n.i, id: n.id, t: D.SHOP[n.id].theme }); }
+    if (n.go === 'up') return A.seeShop({ f: fl, i: n.i, up: 1 });
+    if (n.go === 'crew') { const l = s.floors.flatMap((f, k) => f.units.map((u, i) => ({ k, i, u }))).filter(x => x.u && x.u.crew < 3).sort((a, b) => (b.u.lost || 0) - (a.u.lost || 0))[0]; return l ? A.seeShop({ f: l.k, i: l.i, up: 1 }) : open('shops'); }
+    if (n.go === 'shop') return fl === undefined ? open('floors') : A.seeEmpty({ f: fl });
+    if (n.go === 'fit') return open('floors', { tab: 1, f: n.fl }); if (n.go === 'build') return open('floors'); if (n.go === 'pair') return open('shops', { f: fl, sel: n.i }); if (n.go === 'branch') return A.askBranch();
+    if (n.go !== 'cat') return open(n.go); if (s.floor) await ride(0); W.home(); onWorldTap('cat');
+  },
   fitTab(d) { arg.tab = d.v; }, fitFloor(d) { arg.f = +d.i; }, async buyFit(d) { const f = +d.f; if (!act(M.buyFit(f, d.id))) return; close(); if (f !== S.s.floor) await ride(f); if (S.fresh) S.fresh.t = 0; W.home(); },
-  takeDish(d) { const r = M.takeDish(+d.i); if (!act(r)) return; close(); toast(`${D.SHOP[r.id].name} có món mới: ${r.name}`); }, recoach() { S.s.coach = 0; close(); }, help() { open('help', { from: 'settings' }); }, grab() { big = !big; $('#panel .sheet').classList.toggle('big', big); lastHtml = ''; },
+  takeDish(d) { const r = M.takeDish(+d.i); if (!act(r)) return; close(); toast(`${D.SHOP[r.id].name} có món mới: ${r.name}`); }, help() { open('help', { from: 'settings' }); }, grab() { big = !big; $('#panel .sheet').classList.toggle('big', big); lastHtml = ''; },
   lift() { open('lift'); }, goto(d) { ride(+d.i); }, settings() { open('settings'); }, shops() { open('shops'); }, askBranch() { open('branch', { from: 'floors' }); }, pickCity(d) { arg.city = +d.i; arg.sure = true; },
   book() { open('book'); }, invest() { open('invest'); },
   buyStk(d) { const r = M.buyStock(d.k); act(r, 'coin'); },
@@ -307,14 +324,14 @@ const A = {
     if (from !== i) { const before = M.pairsOn(f).length; if (act(M.swap(f, from, i))) { const gain = M.pairsOn(f).length - before; if (gain > 0) toast(`Thêm ${gain} cặp hợp nhau!`); } } arg.sel = null; },
   async arrange(d) { const f = S.s.floor, i = +d.i; await goOut(); open('shops', { f, sel: i }); },
   claim() { const r = M.claimGift(); if (!r.ok) return close(); play('coin'); close(); toast(`Nhận ${fmt(r.coins)} xu quà ngày ${r.n}`); if (r.guest) greetNew(r.guest); },
-  branch() { if (M.newBranch(arg.city).ok) { M.warm(); close(true); queue.length = 0; W.home(); play('good'); toast(`Chào mừng đến ${M.city()}! Chi nhánh ${S.s.branch} khai trương.`); M.save(); } },
+  branch() { if (M.newBranch(arg.city).ok) { M.warm(); close(true); queue.length = 0; W.home(); play('good'); toast(`Chào mừng đến ${M.city()}! Chi nhánh ${S.s.branch} khai trương.`); M.save(); open('journey', { intro: 1 }); } },
   build() { open('floors'); },
   buildAt(d) { const i = +d.i, w = M.floorLock(i); if (w) { play('bad'); return toast(w); } const used = S.s.floors.map(f => f.theme); open('build', { i, from: view === 'floors' && 'floors', theme: Object.keys(D.THEMES).find(k => k !== 'market' && !used.includes(k)) || 'food' }); },
-  theme(d) { arg.theme = d.t; }, doBuild() { const i = arg.i; if (act(M.buildFloor(i, arg.theme))) { coachDone(2); i === S.s.floor ? close() : ride(i); } },
+  theme(d) { arg.theme = d.t; }, doBuild() { const i = arg.i; if (act(M.buildFloor(i, arg.theme))) { i === S.s.floor ? close() : ride(i); } },
   pickShop(d) { if (d.off) { play('bad'); return toast(d.off); } arg.id = d.id; },
-  doOpen() { const { i, id } = arg; if (act(M.openShop(S.s.floor, i, id))) { coachDone(0); if (view === 'open') close(); W.focusUnit(i); toast(`${D.SHOP[id].name} đã khai trương!`); } },
+  doOpen() { const { i, id } = arg; if (act(M.openShop(S.s.floor, i, id))) { if (view === 'open') close(); W.focusUnit(i); toast(`${D.SHOP[id].name} đã khai trương!`); } },
   up(d) { act(M.upgrade(S.s.floor, arg.i, d.id)); },
-  async seeShop(d) { const f = +d.f, i = +d.i; close(); if (f !== S.s.floor) await ride(f); await visit(i); },
+  async seeShop(d) { const f = +d.f, i = +d.i; close(); if (f !== S.s.floor) await ride(f); await visit(i); if (d.up && S.room) open('shop', { i }); },
   async seeEmpty(d) { const f = +d.f; if (f !== S.s.floor) await ride(f); const i = d.i === undefined ? S.s.floors[f].units.indexOf(null) : +d.i; W.focusUnit(i); open('open', { i }); },
   back() { open(arg.from || 'floors'); }, ask() { arg.sure = true; }, unask() { arg.sure = false; },
   sound() { S.s.sound = !S.s.sound; setSound(S.s.sound); M.save(); }, calm() { S.s.calm = !W.opt.calm; look(); M.save(); }, text(d) { S.s.text = +d.v; look(); M.save(); }, wipe() { M.wipe(); location.reload(); },
@@ -343,7 +360,7 @@ export function onWorldTap(kind, i) {
   if (kind === 'shop') return visit(i); else if (kind === 'out') return goOut(); else if (kind === 'crew') { play('tap'); open('shop', { i: S.room.unit }); }
   else if (kind === 'empty') { play('tap'); open('open', { i }); }
   else if (kind === 'lift') { play('tap'); open('lift'); }
-  else if (kind === 'cat') { play('tap'); const l = S.s.luck; if (l.pick) open('dish'); else toast(`Còn ${l.need - l.n} lượt mua nữa thì mèo vàng cho món mới`); }
+  else if (kind === 'cat') { play('tap'); const l = S.s.luck; if (!M.has('cat')) toast('Lên hạng 9 thì mèo vàng sẽ cho bạn món mới'); else if (l.pick) open('dish'); else toast(`Còn ${l.need - l.n} lượt mua nữa thì mèo vàng cho món mới`); }
   else if (kind === 'guest') { const c = S.crowd[S.s.floor].cats.find(c => c.id === i); if (c) { play('tap'); S.talk = { id: i, fl: S.s.floor, t: 0, text: M.thought(c) }; } }
   hud(true);
 }
@@ -353,6 +370,7 @@ let askedAt = 0, flashT = null;
 function pickOne(i) {
   const s = S.s, was = { happy: s.happy, q: s.q, mood: s.mood }, r = M.decide(i); if (!r.ok) { play('bad'); return toast(r.msg); } play(r.up ? 'good' : 'coin'); gained = Math.abs(r.gain) >= 10 ? r.gain : 0; close();
   flashed = {}; for (const k in was) if (Math.abs(s[k] - was[k]) > .5) flashed[k] = s[k] - was[k]; clearTimeout(flashT); flashT = setTimeout(() => { flashed = {}; gained = 0; }, 4500);
+  if (r.id === 'rankup') { const n = M.rival(); play('coin'); queue.push(n ? { emo: '🏆', t: `Hạng ${M.rank()} rồi! Tiếp theo: ${n.name}`, d: `Cần giá trị ${big$(s.goal.need)}. Cổ đông hẹn ${n.days} ngày.` } : { emo: '👑', t: `Số 1 ${M.city()}!`, d: 'Mở chi nhánh ở thành phố khác lúc nào cũng được.' }); }
   if (r.up) { const d = DIR[r.up.id]; queue.unshift({ emo: d.icon, t: r.up.lvl > 1 ? `${d.name} lên cấp ${r.up.lvl}!` : `Trung tâm thành “${d.name}”!`, d: `Sảnh vừa thay đổi. ${d.perk(r.up.lvl)}.` }); }
 }
 // tin vui hiện thành thẻ nhỏ ở trên, không chặn tay người chơi; mỗi lần một thẻ, chờ khi không mở bảng nào
@@ -364,7 +382,7 @@ export function notify(type, data) {
     if (data.guest) { if (data.guest.isNew) greetNew(data.guest.def); }
     if (data.season) queue.push(data.season > 0 ? { emo: '🎉', t: 'Mùa lễ bắt đầu!', d: `Cả khu bán được giá hơn trong ${K.SEASON.days} ngày.` } : { emo: '🌧️', t: 'Mùa ế bắt đầu', d: `Cả khu bán rẻ hơn trong ${K.SEASON.days} ngày. Giữ tiền trả hoá đơn nhé.` });
     for (const b of data.done) queue.push(b.win ? { emo: '🎉', t: `Hùn vốn thành công, nhận ${fmt(b.got)} xu`, d: `Lời ${fmt(b.got - b.n)} xu từ vụ “${K.DEALS[b.id].t}”.` } : { emo: '💸', t: `Hùn vốn thất bại, còn lại ${fmt(b.got)} xu`, d: `Mất ${fmt(b.n - b.got)} xu ở vụ “${K.DEALS[b.id].t}”.` });
-    if (s.goal.day - s.day === 2 && M.value() < s.goal.need) queue.push({ emo: '📊', t: 'Còn 3 ngày tới hạn của cổ đông', d: `Giá trị công ty còn thiếu ${fmt(s.goal.need - M.value())} xu.` });
+    if (s.goal && s.goal.day - s.day === 2 && M.value() < s.goal.need) queue.push({ emo: '📊', t: `Còn 3 ngày để vượt ${M.rival().name}`, d: `Còn thiếu ${big$(s.goal.need - M.value())}.` });
     if (data.quit) queue.push({ emo: '👷', t: 'Một nhân viên nghỉ việc', d: `Người ở tiệm ${D.SHOP[data.quit.id].name} chán quá nên bỏ đi.` });
     else if (data.net < 0 && !(s.day - 1 < 3)) queue.push({ emo: '📉', t: `Ngày ${data.day} lỗ ${fmt(-data.net)} xu`, d: 'Chạm thẻ Ngày để xem tiền đi đâu.' });
   }
@@ -386,7 +404,7 @@ export function flush() {
 export function splash(saved, start) {
   const c = $('#cover'); let mgr = 0, name = 'AOEN Mall';
   const first = () => {
-    c.innerHTML = `<div class="splash"><h1 class="sign">AOEN Mall</h1><p class="slogan">Xây tầng, mở tiệm, làm chủ cả toà nhà</p><div class="art"><img src="${pic('cherry')}" alt="" style="width:46%;left:-14%;bottom:6%"><img src="${pic('cherry')}" alt="" style="width:46%;right:-14%;bottom:6%;transform:scaleX(-1)"><img src="${pic('aoen')}" alt="" style="width:88%;left:6%"><img src="${pic('cat0')}" alt="" style="height:36%;left:6%;bottom:-5%"><img src="${pic('cat7')}" alt="" style="height:36%;right:6%;bottom:-5%;transform:scaleX(-1)"></div><button class="btn" id="go">Bắt đầu</button></div>`;
+    c.innerHTML = `<div class="splash"><h1 class="sign">AOEN Mall</h1><p class="slogan">Leo từ hạng 10 lên số 1 thành phố</p><div class="art"><img src="${pic('cherry')}" alt="" style="width:46%;left:-14%;bottom:6%"><img src="${pic('cherry')}" alt="" style="width:46%;right:-14%;bottom:6%;transform:scaleX(-1)"><img src="${pic('aoen')}" alt="" style="width:88%;left:6%"><img src="${pic('cat0')}" alt="" style="height:36%;left:6%;bottom:-5%"><img src="${pic('cat7')}" alt="" style="height:36%;right:6%;bottom:-5%;transform:scaleX(-1)"></div><button class="btn" id="go">Bắt đầu</button></div>`;
     $('#go').onclick = () => { play('good'); make(); };
   };
   const make = () => {
